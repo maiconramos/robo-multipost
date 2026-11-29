@@ -1,3 +1,5 @@
+import { curatedPostError } from './post.error.curation';
+import { publicErrorMessage } from '../../../services/public.error.message';
 import { parseFragment } from 'parse5';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
@@ -141,6 +143,7 @@ export class PostManagementService {
       releaseId: root.releaseId,
       releaseURL: root.releaseURL,
       hasError: !!root.error,
+      error: publicErrorMessage(curatedPostError(root.error)),
       configuration: {
         date: root.publishDate.toISOString(),
         messages: snapshot.rows.map((row) => ({

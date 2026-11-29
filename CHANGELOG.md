@@ -7,6 +7,10 @@ Fork do [Postiz](https://github.com/gitroomhq/postiz-app) (AGPL-3.0).
 
 ## [Unreleased]
 
+### Corrigido — diagnóstico de publicação na API e MCP
+
+- Detalhes de posts mostram um resumo seguro das falhas conhecidas, sem respostas brutas, credenciais ou URLs assinadas. Erros de validação no MCP preservam o código HTTP e acrescentam as mensagens dos campos. Falhas terminais da Zernio incluem a orientação da rede quando disponível, sem reenviar a publicação.
+
 ### Corrigido — configurações de publicação Zernio
 
 - YouTube preserva visibilidade, público infantil e tags do editor; Pinterest usa o board escolhido. TikTok traduz interações, envio ao Creator Inbox e divulgação comercial, sem inventar consentimento. API e MCP mostram as configurações obrigatórias do mesmo contrato usado na validação.

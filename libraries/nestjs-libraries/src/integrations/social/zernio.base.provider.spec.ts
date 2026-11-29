@@ -106,6 +106,48 @@ describe('ZernioBaseProvider V112', () => {
       expect(createPost).toHaveBeenCalledTimes(1);
     }
   );
+  it('erro externo malformado usa orientacao estatica', async () => {
+    getPost.mockResolvedValue({
+      data: {
+        post: {
+          status: 'failed',
+          platforms: [
+            { platform: 'tiktok', errorMessage: { token: 'PRIVATE' } },
+          ],
+        },
+      },
+    });
+    await expect(
+      provider.checkPostStatus('SECRET', { postId: 'remote' }, {} as any)
+    ).rejects.toBeInstanceOf(BadBody);
+  });
+  it('falha terminal expoe diagnostico seguro sem nova tentativa', async () => {
+    getPost.mockResolvedValue({
+      data: {
+        post: {
+          status: 'failed',
+          platforms: [
+            {
+              platform: 'tiktok',
+              errorMessage:
+                'Custom thumbnails require a phone-verified YouTube channel token=PRIVATE https://signed.example/file?sig=PRIVATE SECRET',
+            },
+          ],
+        },
+      },
+    });
+    try {
+      await provider.checkPostStatus('SECRET', { postId: 'remote' }, {} as any);
+      throw new Error('Expected failure');
+    } catch (error) {
+      expect(error).toBeInstanceOf(BadBody);
+      expect((error as Error).message).toContain('phone-verified');
+      expect((error as Error).message).not.toMatch(
+        /SECRET|PRIVATE|signed.example/
+      );
+    }
+    expect(createPost).not.toHaveBeenCalled();
+  });
   it('resposta aceita sem identificador nao vira sucesso nem nova tentativa', async () => {
     createPost.mockResolvedValue({ data: {} });
     await expect(publish()).rejects.toBeInstanceOf(BadBody);

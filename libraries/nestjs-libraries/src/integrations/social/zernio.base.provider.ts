@@ -1,3 +1,4 @@
+import { publicErrorMessage } from '../../services/public.error.message';
 import { zernioPostSettings } from './zernio.post.settings';
 import {
   AuthTokenDetails,
@@ -399,11 +400,23 @@ export class ZernioBaseProvider
     });
     const post = data?.post;
     if (['failed', 'partial', 'cancelled'].includes(post?.status || '')) {
+      const remoteError = post?.platforms?.find(
+        (p: { platform?: string }) => p.platform === this.platform
+      )?.errorMessage;
+      const diagnostic =
+        typeof remoteError === 'string'
+          ? publicErrorMessage(
+              accessToken
+                ? remoteError.split(accessToken).join('[redacted]')
+                : remoteError
+            )
+          : null;
       throw new BadBody(
         this.identifier,
         '{}',
         Buffer.from('{}'),
-        'A publicação não foi concluída pela Zernio. Confira o resultado por plataforma no painel Zernio antes de tentar novamente.'
+        diagnostic ||
+          'A publicação não foi concluída pela Zernio. Confira o resultado por plataforma no painel Zernio antes de tentar novamente.'
       );
     }
     if (post?.status !== 'published') {

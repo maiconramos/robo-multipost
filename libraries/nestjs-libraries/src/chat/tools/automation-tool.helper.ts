@@ -1,3 +1,4 @@
+import { publicErrorMessage } from '../../services/public.error.message';
 import { z } from 'zod';
 import { createTool } from '@mastra/core/tools';
 import { HttpException } from '@nestjs/common';
@@ -60,7 +61,26 @@ export function automationTool<T extends z.AnyZodObject>(
         return { output: await execute(scope, data as z.infer<T>), scope };
       } catch (error) {
         return {
-          errors: JSON.stringify([{ error: automationErrorCode(error) }]),
+          errors: JSON.stringify([
+            {
+              error: automationErrorCode(error),
+              ...(error instanceof HttpException && error.getStatus() === 400
+                ? {
+                    messages: (() => {
+                      const body = error.getResponse();
+                      const message =
+                        typeof body === 'string'
+                          ? body
+                          : (body as { message?: unknown }).message;
+                      return (Array.isArray(message) ? message : [message])
+                        .slice(0, 20)
+                        .map(publicErrorMessage)
+                        .filter((m): m is string => !!m);
+                    })(),
+                  }
+                : {}),
+            },
+          ]),
         };
       }
     },
