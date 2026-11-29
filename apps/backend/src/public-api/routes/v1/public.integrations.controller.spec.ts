@@ -12,7 +12,7 @@ jest.mock(
 
 jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
   IntegrationManager: jest.fn(),
-  socialIntegrationList: [],
+  socialIntegrationList: [{ identifier: 'zernio-youtube', maxLength: () => 100000 }],
 }));
 
 jest.mock('nostr-tools', () => ({}));
@@ -895,5 +895,16 @@ describe('PublicIntegrationsController - video e reconexao por perfil', () => {
     await expect(
       build().getIntegrationUrl('x', 'acc-1', { id: 'org-1' } as any, 'prof-1')
     ).resolves.toEqual({ url: 'https://x.com/auth' });
+  });
+});
+
+describe('schema Zernio na API publica', () => {
+  it('expoe type e title exigidos ao publicar no YouTube e conserva escopo', async () => {
+    const integrations = { validateIntegrationProfile: jest.fn(), getIntegrationById: jest.fn().mockResolvedValue({ providerIdentifier: 'zernio-youtube' }) };
+    const manager = { getAllTools: () => ({}), getAllRulesDescription: () => ({}) };
+    const controller = new PublicIntegrationsController(integrations as any, {} as any, {} as any, {} as any, manager as any, {} as any, {} as any, {} as any, {} as any);
+    const result: any = await controller.getIntegrationSettings({ id: 'org' } as any, 'perfil', 'canal');
+    expect(integrations.validateIntegrationProfile).toHaveBeenCalledWith('org', 'canal', 'perfil');
+    expect(result.output.settings.required).toEqual(expect.arrayContaining(['type', 'title']));
   });
 });
