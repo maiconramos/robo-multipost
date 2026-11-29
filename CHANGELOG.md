@@ -7,6 +7,10 @@ Fork do [Postiz](https://github.com/gitroomhq/postiz-app) (AGPL-3.0).
 
 ## [Unreleased]
 
+### Corrigido — capas de vídeo via Zernio
+
+- Capas de vídeos são encaminhadas por URL à Zernio, inclusive para YouTube e Reels do Instagram, com prioridade da capa da mídia sobre a configuração do post. Imagens inválidas, privadas ou acima do limite falham antes de enviar o vídeo, com orientação explícita.
+
 ### Corrigido — intervalo de métricas do Instagram
 
 - Consultas de 7 e 30 dias usam o mesmo instante de referência, sem acrescentar horas futuras ao período. Falhas da Meta passam a gerar diagnóstico com códigos seguros, sem quebrar na leitura de dados ausentes nem armazenar falhas como respostas vazias bem-sucedidas.

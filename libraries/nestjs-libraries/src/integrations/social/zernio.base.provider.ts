@@ -14,7 +14,9 @@ import {
   SocialAbstract,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { Integration } from '@prisma/client';
-import Zernio from '@zernio/node';
+import Zernio, { type MediaItem } from '@zernio/node';
+import sharp from 'sharp';
+import { fetchPublicUrl } from '../../upload/public-url.fetch';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 
 // In-memory cache for usage stats (TTL: 5 minutes)
@@ -53,6 +55,69 @@ export class ZernioBaseProvider
    */
   protected assertPublishable(postDetails: PostDetails[]): void {
     void postDetails;
+  }
+
+  private async mediaItems(post: PostDetails): Promise<MediaItem[]> {
+    const items: MediaItem[] = [];
+    const checked = new Set<string>();
+    const deadline = AbortSignal.timeout(30_000);
+    const settings = post.settings || {};
+    for (const media of post.media || []) {
+      const item: MediaItem = { url: media.path };
+      const video =
+        media.type === 'video' ||
+        (!media.type && /\.(mp4|mov|webm|m4v)(?:[?#]|$)/i.test(media.path));
+      const cover =
+        video &&
+        (media.thumbnail ||
+          settings.thumbnail?.path ||
+          (this.platform === 'instagram' ? settings.cover?.path : undefined));
+      if (cover) {
+        const maxBytes = (this.platform === 'youtube' ? 2 : 10) * 1024 * 1024;
+        if (!checked.has(cover)) {
+          let buffer: Buffer;
+          try {
+            ({ buffer } = await fetchPublicUrl(cover, {
+              maxBytes,
+              timeoutMs: 15_000,
+                signal: AbortSignal.any([deadline, AbortSignal.timeout(15_000)]),
+            }));
+          } catch (error) {
+            const oversized =
+              (error as { reason?: string })?.reason === 'too-large';
+            throw new BadBody(
+              this.identifier,
+              '{}',
+              Buffer.from('{}'),
+              oversized
+                ? `Thumbnail size is too large. A capa deve ter no máximo ${
+                    maxBytes / 1024 / 1024
+                  } MiB.`
+                : 'Não foi possível validar a capa. Use uma URL HTTPS pública de imagem JPG ou PNG.'
+            );
+          }
+          try {
+            const metadata = await sharp(buffer, {
+              limitInputPixels: 40_000_000,
+            }).metadata();
+            if (!['jpeg', 'png'].includes(metadata.format || ''))
+              throw new Error();
+          } catch {
+            throw new BadBody(
+              this.identifier,
+              '{}',
+              Buffer.from('{}'),
+              'A capa precisa ser uma imagem JPG ou PNG válida.'
+            );
+          }
+          checked.add(cover);
+        }
+        item.thumbnail = cover;
+        if (this.platform === 'instagram') item.instagramThumbnail = cover;
+      }
+      items.push(item);
+    }
+    return items;
   }
 
   async generateAuthUrl(
@@ -183,6 +248,8 @@ export class ZernioBaseProvider
   ): Promise<PostResponse[]> {
     // validacao da rede de destino antes de gastar chamadas na Zernio
     this.assertPublishable(postDetails);
+    const firstPost = postDetails[0];
+    const mediaItems = await this.mediaItems(firstPost);
 
     const zernio = new Zernio({ apiKey: accessToken });
 
@@ -218,16 +285,12 @@ export class ZernioBaseProvider
       } catch {}
     }
 
-    const firstPost = postDetails[0];
-
-    const mediaItems: Array<{ url: string }> = [];
-    if (firstPost.media?.length) {
-      for (const media of firstPost.media) {
-        mediaItems.push({ url: media.path });
-      }
-    }
-
-    const platformSpecificData = firstPost.settings || {};
+    const platformSpecificData = { ...firstPost.settings };
+    delete platformSpecificData.__type;
+    if (typeof platformSpecificData.thumbnail === 'object')
+      delete platformSpecificData.thumbnail;
+    if (typeof platformSpecificData.cover === 'object')
+      delete platformSpecificData.cover;
 
     try {
       const { data } = await zernio.posts.createPost({
