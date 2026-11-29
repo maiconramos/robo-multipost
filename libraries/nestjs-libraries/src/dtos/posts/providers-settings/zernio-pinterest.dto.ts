@@ -8,11 +8,7 @@ import {
 } from 'class-validator';
 import { JSONSchema } from 'class-validator-jsonschema';
 
-// Contrato anterior do PinterestSettingsDto, sem a exigencia de board
-// numerico: o ZernioBaseProvider repassa `settings` ao Zernio sem mapear
-// `board` para `boardId`, e o Zernio publica no primeiro board da conta.
-// Mapear board -> boardId e um follow-up; ate la o valor e validado como
-// string obrigatoria (como sempre foi) e ignorado pelo Zernio.
+// O board escolhido pelo editor e mapeado para platformSpecificData.boardId.
 export class ZernioPinterestSettingsDto {
   @IsString()
   @ValidateIf((o) => !!o.title)

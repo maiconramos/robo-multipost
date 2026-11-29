@@ -52,7 +52,7 @@ import {
   socialIntegrationList,
   IntegrationManager,
 } from '@gitroom/nestjs-libraries/integrations/integration.manager';
-import { getValidationSchemas } from '@gitroom/nestjs-libraries/chat/validation.schemas.helper';
+import { getProviderSettingsSchema } from '@gitroom/nestjs-libraries/chat/validation.schemas.helper';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -663,9 +663,7 @@ export class PublicIntegrationsController {
     }
 
     const maxLength = integration.maxLength(verified);
-    const schemas = !integration.dto
-      ? false
-      : getValidationSchemas()[integration.dto.name];
+    const schemas = getProviderSettingsSchema(integration.identifier);
     const tools = this._integrationManager.getAllTools();
     const rules = this._integrationManager.getAllRulesDescription();
 

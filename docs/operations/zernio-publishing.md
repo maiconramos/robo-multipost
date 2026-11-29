@@ -18,3 +18,11 @@ A [documentação atual da Zernio](https://docs.zernio.com/platforms/youtube/pos
 ## Entrega
 
 A alteração requer nova imagem da aplicação com backend e orchestrator desta revisão, pois ambos executam providers. Não exige migração de banco nem reconexão de canais. Não publique uma imagem de rc.15 sem estes commits: ela preserva o comportamento antigo. Implantação em produção depende do ok do Maicon.
+
+## Settings e descoberta
+
+O contrato nativo compartilhado permanece aceito: YouTube converte `type` em `visibility`, `selfDeclaredMadeForKids` em `madeForKids` e tags `{value,label}` em tags no corpo da requisição Zernio. Pinterest converte o `board` selecionado em `platformSpecificData.boardId`, sem escolher outro board automaticamente.
+
+TikTok converte `privacy_level`, `duet`, `stitch`, `comment` e `video_made_with_ai` para os nomes Zernio; `autoAddMusic` aceita `yes/no`; `content_posting_method=UPLOAD` vira `draft=true` (Creator Inbox). As duas flags comerciais são preservadas, com `brand_content` como categoria quando há parceria. Configurações nativas prevalecem sobre aliases Zernio conflitantes. Campos próprios da Zernio, como `videoCoverImageUrl`, `contentPreviewConfirmed` e `expressConsentGiven`, permanecem disponíveis. O provider não presume que o usuário confirmou prévia ou consentimento: essas confirmações devem ser explícitas no fluxo que as coleta. Os settings TikTok também seguem em `tiktokSettings`, conforme o contrato atual da Zernio.
+
+API `GET /public/v1/integration-settings/:id` e MCP `integrationSchema` consultam o mesmo mapa de DTOs usado para validar a publicação, incluindo canais Zernio. Nenhuma chave de API ou perfil adicional é necessária para descobrir esses campos.

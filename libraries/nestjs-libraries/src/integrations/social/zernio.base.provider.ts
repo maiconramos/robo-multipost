@@ -1,3 +1,4 @@
+import { zernioPostSettings } from './zernio.post.settings';
 import {
   AuthTokenDetails,
   ClientInformation,
@@ -80,7 +81,7 @@ export class ZernioBaseProvider
             ({ buffer } = await fetchPublicUrl(cover, {
               maxBytes,
               timeoutMs: 15_000,
-                signal: AbortSignal.any([deadline, AbortSignal.timeout(15_000)]),
+              signal: AbortSignal.any([deadline, AbortSignal.timeout(15_000)]),
             }));
           } catch (error) {
             const oversized =
@@ -285,17 +286,19 @@ export class ZernioBaseProvider
       } catch {}
     }
 
-    const platformSpecificData = { ...firstPost.settings };
-    delete platformSpecificData.__type;
-    if (typeof platformSpecificData.thumbnail === 'object')
-      delete platformSpecificData.thumbnail;
-    if (typeof platformSpecificData.cover === 'object')
-      delete platformSpecificData.cover;
+    const { platformSpecificData, tags } = zernioPostSettings(
+      this.platform,
+      firstPost.settings || {}
+    );
 
     try {
       const { data } = await zernio.posts.createPost({
         body: {
           content: firstPost.message,
+          ...(tags ? { tags } : {}),
+          ...(this.platform === 'tiktok'
+            ? { tiktokSettings: platformSpecificData }
+            : {}),
           mediaItems: mediaItems as any,
           platforms: [
             {

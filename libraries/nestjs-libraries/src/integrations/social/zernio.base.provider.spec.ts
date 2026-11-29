@@ -255,3 +255,42 @@ describe('capas Zernio', () => {
     expect(createPost).not.toHaveBeenCalled();
   });
 });
+
+describe('configuracao no envio Zernio', () => {
+  it('encaminha visibilidade e tags na posicao da API', async () => {
+    const createPost = jest
+      .fn()
+      .mockResolvedValue({ data: { post: { _id: 'remote' } } });
+    (Zernio as unknown as jest.Mock).mockImplementation(() => ({
+      posts: { createPost },
+    }));
+    const provider = new ZernioBaseProvider('youtube', 'YouTube', 1000);
+    jest.spyOn(provider as any, 'checkUsage').mockResolvedValue({});
+    await provider.postPending(
+      'acc',
+      'key',
+      [
+        {
+          id: 'p',
+          message: 'test',
+          media: [],
+          settings: {
+            title: 'Teste',
+            type: 'unlisted',
+            tags: [{ value: 'gta', label: 'GTA' }],
+          },
+        },
+      ],
+      {} as any
+    );
+    expect(createPost.mock.calls[0][0].body).toMatchObject({
+      tags: ['gta'],
+      platforms: [
+        { platformSpecificData: { title: 'Teste', visibility: 'unlisted' } },
+      ],
+    });
+    expect(
+      createPost.mock.calls[0][0].body.platforms[0].platformSpecificData
+    ).not.toHaveProperty('type');
+  });
+});

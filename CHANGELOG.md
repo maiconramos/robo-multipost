@@ -7,6 +7,10 @@ Fork do [Postiz](https://github.com/gitroomhq/postiz-app) (AGPL-3.0).
 
 ## [Unreleased]
 
+### Corrigido — configurações de publicação Zernio
+
+- YouTube preserva visibilidade, público infantil e tags do editor; Pinterest usa o board escolhido. TikTok traduz interações, envio ao Creator Inbox e divulgação comercial, sem inventar consentimento. API e MCP mostram as configurações obrigatórias do mesmo contrato usado na validação.
+
 ### Corrigido — capas de vídeo via Zernio
 
 - Capas de vídeos são encaminhadas por URL à Zernio, inclusive para YouTube e Reels do Instagram, com prioridade da capa da mídia sobre a configuração do post. Imagens inválidas, privadas ou acima do limite falham antes de enviar o vídeo, com orientação explícita.
