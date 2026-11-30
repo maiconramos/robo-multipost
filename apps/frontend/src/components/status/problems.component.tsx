@@ -1,5 +1,7 @@
 'use client';
+import { channelReconnectUrl } from '@gitroom/frontend/components/launches/channel.reconnect';
 
+import { useToaster } from '@gitroom/react/toaster/toaster';
 import { FC, useCallback, useMemo } from 'react';
 import useSWR from 'swr';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -27,6 +29,7 @@ import {
  */
 export const ProblemsComponent: FC = () => {
   const t = useT();
+  const toast = useToaster();
   const fetch = useFetch();
 
   const load = useCallback(
@@ -45,15 +48,23 @@ export const ProblemsComponent: FC = () => {
         return;
       }
 
-      const { url } = await (
-        await fetch(
-          `/integrations/social/${identifier}?refresh=${internalId}`,
-          { method: 'GET' }
-        )
-      ).json();
-      window.location.href = url;
+      try {
+        window.location.href = await channelReconnectUrl(
+          fetch,
+          identifier,
+          internalId
+        );
+      } catch {
+        toast.show(
+          t(
+            'channel_reconnect_failed',
+            'Could not start reconnection. Check the connection in Credentials or Zernio and try again.'
+          ),
+          'warning'
+        );
+      }
     },
-    [fetch, openWeb3]
+    [fetch, openWeb3, toast, t]
   );
 
   // Dedup: um canal caído gera N posts em erro — agrupa por canal. Guarda o id

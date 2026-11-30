@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 jest.mock('../../../integrations/integration.manager', () => ({}));
 jest.mock('file-type', () => ({ fileTypeFromBuffer: jest.fn() }));
 import {
@@ -40,6 +41,24 @@ describe('ferramentas de posts existentes', () => {
     expect(tool.inputSchema.shape).toHaveProperty('profileId');
     expect(tool.inputSchema.shape).not.toHaveProperty('organizationId');
     expect(tool.inputSchema._def.unknownKeys).toBe('strict');
+  });
+  it('inclui mensagens de validacao sem perder HTTP_400 ou vazar URLs', async () => {
+    service.action.mockRejectedValueOnce(
+      new BadRequestException([
+        'posts.0.settings.type must be one of public, private, unlisted',
+        'Bad token=SECRET https://signed.example/?sig=PRIVATE',
+      ])
+    );
+    const result: any = await (
+      new ManagePostScheduleTool(service as any).run() as any
+    ).execute(
+      { postId: 'p', operation: 'publish_now', expectedVersion: 'v' },
+      context
+    );
+    const failure = JSON.parse(result.errors)[0];
+    expect(failure.error).toBe('HTTP_400');
+    expect(failure.messages[0]).toContain('settings.type');
+    expect(result.errors).not.toMatch(/SECRET|PRIVATE|signed.example/);
   });
   it('consulta e altera o mesmo id no perfil autenticado', async () => {
     await (new GetPostTool(service as any).run() as any).execute(

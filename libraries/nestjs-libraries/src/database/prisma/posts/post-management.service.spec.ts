@@ -75,6 +75,27 @@ describe('posts para agentes', () => {
     profiles.getDefaultProfile.mockResolvedValue({ id: 'default' } as any);
     profiles.getProfileById.mockResolvedValue({ id: 'perfil' } as any);
   });
+  it('exibe apenas mensagem curada do erro, sem payload privado', async () => {
+    const failed = {
+      ...row(),
+      error: JSON.stringify({
+        cause: {
+          type: 'bad_body',
+          failure: {
+            message:
+              'Board not found token=SECRET https://signed.example/file?sig=PRIVATE',
+          },
+        },
+        body: { apiKey: 'NEVER_RETURN' },
+      }),
+    };
+    repo.detail.mockResolvedValueOnce({ rows: [failed], version: 'v1' } as any);
+    const detail: any = await service.detail(scope, 'post');
+    expect(detail.error).toContain('Board not found');
+    expect(JSON.stringify(detail)).not.toMatch(
+      /SECRET|signed.example|PRIVATE|NEVER_RETURN/
+    );
+  });
   it('retorna detalhe editavel sem credenciais e com todos os campos comuns', async () => {
     const detail = await service.detail(scope, 'post');
     expect(JSON.stringify(detail)).not.toContain('NEVER_RETURN');

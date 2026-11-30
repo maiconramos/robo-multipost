@@ -7,6 +7,23 @@ Fork do [Postiz](https://github.com/gitroomhq/postiz-app) (AGPL-3.0).
 
 ## [Unreleased]
 
+### Corrigido — reconexão de canais Zernio
+
+- Reconectar usa a conta e o perfil Zernio existentes, com validação de identidade e saúde remota. A conclusão renova apenas as credenciais e pendências do mesmo canal, sem recriar IDs, alterar metadados, reativar canais desabilitados ou mexer nos posts/agendamentos.
+- Falhas ao iniciar a autorização mostram uma mensagem em vez de redirecionar para uma URL inválida. O retorno trata o accountId da Zernio e recusa conta/perfil incorretos e links reutilizados.
+
+### Corrigido — diagnóstico de publicação na API e MCP
+
+- Detalhes de posts mostram um resumo seguro das falhas conhecidas, sem respostas brutas, credenciais ou URLs assinadas. Erros de validação no MCP preservam o código HTTP e acrescentam as mensagens dos campos. Falhas terminais da Zernio incluem a orientação da rede quando disponível, sem reenviar a publicação.
+
+### Corrigido — configurações de publicação Zernio
+
+- YouTube preserva visibilidade, público infantil e tags do editor; Pinterest usa o board escolhido. TikTok traduz interações, envio ao Creator Inbox e divulgação comercial, sem inventar consentimento. API e MCP mostram as configurações obrigatórias do mesmo contrato usado na validação.
+
+### Corrigido — capas de vídeo via Zernio
+
+- Capas de vídeos são encaminhadas por URL à Zernio, inclusive para YouTube e Reels do Instagram, com prioridade da capa da mídia sobre a configuração do post. Imagens inválidas, privadas ou acima do limite falham antes de enviar o vídeo, com orientação explícita.
+
 ### Corrigido — intervalo de métricas do Instagram
 
 - Consultas de 7 e 30 dias usam o mesmo instante de referência, sem acrescentar horas futuras ao período. Falhas da Meta passam a gerar diagnóstico com códigos seguros, sem quebrar na leitura de dados ausentes nem armazenar falhas como respostas vazias bem-sucedidas.

@@ -25,10 +25,14 @@ describe('IntegrationRepository (B1 Etapa 2 - criptografia na escrita)', () => {
     delete process.env.DISABLE_INTEGRATION_TOKEN_ENCRYPTION;
 
     prismaMock = createPrismaRepositoryMock('integration');
-    prismaMock.model.integration.upsert.mockResolvedValue({ id: 'int-1' } as any);
+    prismaMock.model.integration.upsert.mockResolvedValue({
+      id: 'int-1',
+    } as any);
 
     encryption = createMock<EncryptionService>();
-    encryption.encrypt.mockImplementation((plain: string) => `CIPHER(${plain})`);
+    encryption.encrypt.mockImplementation(
+      (plain: string) => `CIPHER(${plain})`
+    );
 
     repo = new IntegrationRepository(
       prismaMock as any,
@@ -72,10 +76,14 @@ describe('IntegrationRepository (B1 Etapa 2 - criptografia na escrita)', () => {
 
       const arg = upsertArg();
       expect(arg.create.token).toBe(`${TOKEN_ENC_PREFIX}CIPHER(PLAINTOKEN)`);
-      expect(arg.create.refreshToken).toBe(`${TOKEN_ENC_PREFIX}CIPHER(REFRESH)`);
+      expect(arg.create.refreshToken).toBe(
+        `${TOKEN_ENC_PREFIX}CIPHER(REFRESH)`
+      );
       expect(arg.create.tokenEncrypted).toBe(true);
       expect(arg.update.token).toBe(`${TOKEN_ENC_PREFIX}CIPHER(PLAINTOKEN)`);
-      expect(arg.update.refreshToken).toBe(`${TOKEN_ENC_PREFIX}CIPHER(REFRESH)`);
+      expect(arg.update.refreshToken).toBe(
+        `${TOKEN_ENC_PREFIX}CIPHER(REFRESH)`
+      );
       expect(arg.update.tokenEncrypted).toBe(true);
     });
 
@@ -151,7 +159,10 @@ describe('IntegrationRepository (B1 Etapa 2 - criptografia na escrita)', () => {
       );
 
       const arg = updateManyMock.mock.calls[0][0] as any;
-      expect(arg.where).toMatchObject({ organizationId: 'org-1', rootInternalId: 'root-1' });
+      expect(arg.where).toMatchObject({
+        organizationId: 'org-1',
+        rootInternalId: 'root-1',
+      });
       // login sem refresh token nao apaga o das linhas irmas (upstream #1884)
       expect('refreshToken' in arg.data).toBe(false);
     });
@@ -176,9 +187,13 @@ describe('IntegrationRepository (B1 Etapa 2 - criptografia na escrita)', () => {
         refreshToken: `${TOKEN_ENC_PREFIX}CIPHER(REFRESH-NOVO)`,
         tokenExpiration,
       } as any);
-      prismaMock.model.integration.update.mockResolvedValue({ id: 'old-row' } as any);
+      prismaMock.model.integration.update.mockResolvedValue({
+        id: 'old-row',
+      } as any);
       const postsUpdateMany = jest.fn().mockResolvedValue({ count: 0 });
-      (repo as any)._posts = { model: { post: { updateMany: postsUpdateMany } } };
+      (repo as any)._posts = {
+        model: { post: { updateMany: postsUpdateMany } },
+      };
 
       await repo.updateIntegration('new-row', {
         organizationId: 'org-1',
@@ -189,9 +204,15 @@ describe('IntegrationRepository (B1 Etapa 2 - criptografia na escrita)', () => {
       // a linha nova so e lida dentro da org da requisicao
       expect(prismaMock.model.integration.findFirst.mock.calls[0][0]).toEqual({
         where: { id: 'new-row', organizationId: 'org-1' },
-        select: { rootInternalId: true, refreshToken: true, tokenExpiration: true },
+        select: {
+          rootInternalId: true,
+          refreshToken: true,
+          tokenExpiration: true,
+        },
       });
-      const last = prismaMock.model.integration.update.mock.calls.at(-1)![0] as any;
+      const last = prismaMock.model.integration.update.mock.calls.at(
+        -1
+      )![0] as any;
       expect(last.where).toEqual({ id: 'old-row' });
       expect(last.data).toMatchObject({
         rootInternalId: 'root-novo',
@@ -205,7 +226,9 @@ describe('IntegrationRepository (B1 Etapa 2 - criptografia na escrita)', () => {
   describe('updateIntegration', () => {
     it('cifra params.token e seta tokenEncrypted=true por padrao', async () => {
       prismaMock.model.integration.findUnique.mockResolvedValue(null as any);
-      prismaMock.model.integration.update.mockResolvedValue({ id: 'int-1' } as any);
+      prismaMock.model.integration.update.mockResolvedValue({
+        id: 'int-1',
+      } as any);
 
       await repo.updateIntegration('int-1', {
         organizationId: 'org-1',
@@ -221,7 +244,9 @@ describe('IntegrationRepository (B1 Etapa 2 - criptografia na escrita)', () => {
     it('nao cifra e nao seta tokenEncrypted quando DISABLE_INTEGRATION_TOKEN_ENCRYPTION=true', async () => {
       process.env.DISABLE_INTEGRATION_TOKEN_ENCRYPTION = 'true';
       prismaMock.model.integration.findUnique.mockResolvedValue(null as any);
-      prismaMock.model.integration.update.mockResolvedValue({ id: 'int-1' } as any);
+      prismaMock.model.integration.update.mockResolvedValue({
+        id: 'int-1',
+      } as any);
 
       await repo.updateIntegration('int-1', {
         organizationId: 'org-1',
@@ -349,7 +374,8 @@ describe('IntegrationRepository (B1 Etapa 2 - criptografia na escrita)', () => {
 
       await repo.getIntegrationById('org-1', 'int-1', 'prof-2');
 
-      const where = prismaMock.model.integration.findFirst.mock.calls[0][0].where;
+      const where =
+        prismaMock.model.integration.findFirst.mock.calls[0][0].where;
       expect(where.deletedAt).toBeNull();
       expect(where.AND).toEqual([
         {
@@ -428,7 +454,9 @@ describe('IntegrationRepository (B1 Etapa 2 - criptografia na escrita)', () => {
 describe('IntegrationRepository.deleteChannel', () => {
   it('marca deletedAt e devolve apenas o id do canal', async () => {
     const prismaMock = createPrismaRepositoryMock('integration');
-    prismaMock.model.integration.update.mockResolvedValue({ id: 'int-1' } as any);
+    prismaMock.model.integration.update.mockResolvedValue({
+      id: 'int-1',
+    } as any);
     const repo = new IntegrationRepository(
       prismaMock as any,
       {} as any,
@@ -458,7 +486,9 @@ describe('IntegrationRepository.deleteChannel', () => {
 describe('IntegrationRepository - updates devolvem apenas campos seguros', () => {
   const build = () => {
     const prismaMock = createPrismaRepositoryMock('integration');
-    prismaMock.model.integration.update.mockResolvedValue({ id: 'int-1' } as any);
+    prismaMock.model.integration.update.mockResolvedValue({
+      id: 'int-1',
+    } as any);
     const customers = {
       model: {
         customer: {
@@ -483,7 +513,9 @@ describe('IntegrationRepository - updates devolvem apenas campos seguros', () =>
     const { repo, prismaMock } = build();
     await repo.updateNameAndUrl('int-1', 'Apelido', 'https://img/x.png');
     expect(prismaMock.model.integration.update).toHaveBeenCalledWith(
-      expect.objectContaining({ select: { id: true, name: true, picture: true } })
+      expect.objectContaining({
+        select: { id: true, name: true, picture: true },
+      })
     );
   });
 
@@ -541,7 +573,11 @@ describe('IntegrationRepository - grupos (upstream #2183)', () => {
       {} as any
     );
 
-    await repo.countCustomerIntegrationsOutsideProfile('org-1', 'cli-1', 'perfil-1');
+    await repo.countCustomerIntegrationsOutsideProfile(
+      'org-1',
+      'cli-1',
+      'perfil-1'
+    );
 
     expect(integration.model.integration.count).toHaveBeenCalledWith({
       where: {
@@ -557,7 +593,9 @@ describe('IntegrationRepository - grupos (upstream #2183)', () => {
 describe('IntegrationRepository.updateCustomName (upstream #2190)', () => {
   it('grava o nome aparado, restrito a org, e vazio volta ao nome da plataforma', async () => {
     const integration = createPrismaRepositoryMock('integration');
-    integration.model.integration.update.mockResolvedValue({ id: 'int-1' } as any);
+    integration.model.integration.update.mockResolvedValue({
+      id: 'int-1',
+    } as any);
     const repo = new IntegrationRepository(
       integration as any,
       {} as any,
@@ -616,7 +654,10 @@ describe('IntegrationRepository - consultas de grupo escopadas (upstream #2183)'
 
   it('renomeia restrito a org e devolve so id e nome', async () => {
     const { customer, repo } = build();
-    customer.model.customer.update.mockResolvedValue({ id: 'cli-1', name: 'Novo' } as any);
+    customer.model.customer.update.mockResolvedValue({
+      id: 'cli-1',
+      name: 'Novo',
+    } as any);
 
     await repo.updateCustomerName('org-1', 'cli-1', 'Novo');
 
@@ -625,5 +666,56 @@ describe('IntegrationRepository - consultas de grupo escopadas (upstream #2183)'
       data: { name: 'Novo' },
       select: { id: true, name: true },
     });
+  });
+});
+
+describe('reconexao Zernio preserva identidade e agendamentos', () => {
+  it('atualiza apenas credencial e pendencias, sem upsert nem alteracao de Post', async () => {
+    const integrations = createPrismaRepositoryMock('integration');
+    const posts = createPrismaRepositoryMock('post');
+    const encryption = createMock<EncryptionService>();
+    encryption.encrypt.mockReturnValue('CIPHER');
+    const repo = new IntegrationRepository(
+      integrations as any,
+      posts as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      encryption
+    );
+    const target = {
+      integrationId: 'local',
+      internalId: 'remote_pclient',
+      provider: 'zernio-youtube',
+      localProfileId: 'client',
+      accountId: 'remote',
+      expectedUpdatedAt: '2026-11-30T12:00:00.000Z',
+    };
+    await repo.completeZernioReconnect('org', target, 'api');
+    const query = integrations.model.integration.updateMany.mock.calls[0][0]!;
+    expect(query.where).toMatchObject({
+      id: 'local',
+      organizationId: 'org',
+      profileId: 'client',
+      internalId: 'remote_pclient',
+      updatedAt: new Date('2026-11-30T12:00:00.000Z'),
+      deletedAt: null,
+      organization: { deletedAt: null },
+    });
+    expect(Object.keys(query.data!)).toEqual(
+      expect.arrayContaining([
+        'token',
+        'tokenEncrypted',
+        'refreshNeeded',
+        'refreshError',
+        'refreshErrorAt',
+      ])
+    );
+    expect(Object.keys(query.data!)).toHaveLength(5);
+    expect(query.data).not.toHaveProperty('disabled');
+    expect(query.data).not.toHaveProperty('customInstanceDetails');
+    expect(integrations.model.integration.upsert).not.toHaveBeenCalled();
+    expect(posts.model.post.updateMany).not.toHaveBeenCalled();
   });
 });

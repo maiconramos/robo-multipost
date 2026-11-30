@@ -52,7 +52,7 @@ import {
   socialIntegrationList,
   IntegrationManager,
 } from '@gitroom/nestjs-libraries/integrations/integration.manager';
-import { getValidationSchemas } from '@gitroom/nestjs-libraries/chat/validation.schemas.helper';
+import { getProviderSettingsSchema } from '@gitroom/nestjs-libraries/chat/validation.schemas.helper';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -490,9 +490,34 @@ export class PublicIntegrationsController {
       }
     }
 
+    if (
+      integration.startsWith('zernio-') &&
+      (typeof refresh !== 'string' || !refresh.trim())
+    ) {
+      throw new HttpException(
+        'Choose the existing Zernio channel to reconnect.',
+        400
+      );
+    }
+    const zernioContext = integration.startsWith('zernio-')
+      ? await this._integrationService.getZernioReconnectContext(
+          org.id,
+          refresh,
+          integration,
+          publicApiProfileId
+        )
+      : undefined;
     try {
       const { codeVerifier, state, url } =
-        await integrationProvider.generateAuthUrl();
+        await integrationProvider.generateAuthUrl(zernioContext);
+      if (zernioContext) {
+        await ioRedis.set(
+          `external:${state}`,
+          JSON.stringify({ ...zernioContext, instanceUrl: '' }),
+          'EX',
+          3600
+        );
+      }
 
       if (refresh) {
         await ioRedis.set(`refresh:${state}`, refresh, 'EX', 3600);
@@ -503,8 +528,11 @@ export class PublicIntegrationsController {
 
       // Chave de perfil: o callback do OAuth (`/integrations/social-connect`)
       // cria o canal no perfil gravado aqui, como o dashboard ja fazia.
-      if (publicApiProfileId) {
-        await ioRedis.set(`profile:${state}`, publicApiProfileId, 'EX', 3600);
+      const flowProfileId = zernioContext?.zernioReconnect
+        ? zernioContext.zernioReconnect.localProfileId
+        : publicApiProfileId;
+      if (flowProfileId) {
+        await ioRedis.set(`profile:${state}`, flowProfileId, 'EX', 3600);
       }
 
       return { url };
@@ -663,9 +691,7 @@ export class PublicIntegrationsController {
     }
 
     const maxLength = integration.maxLength(verified);
-    const schemas = !integration.dto
-      ? false
-      : getValidationSchemas()[integration.dto.name];
+    const schemas = getProviderSettingsSchema(integration.identifier);
     const tools = this._integrationManager.getAllTools();
     const rules = this._integrationManager.getAllRulesDescription();
 

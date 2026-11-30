@@ -1,3 +1,4 @@
+import type { ZernioReconnectContext } from '../../../integrations/social/social.integrations.interface';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import dayjs from 'dayjs';
@@ -546,6 +547,37 @@ export class IntegrationRepository {
   // Usado em saveProviderPage para detectar quando o user esta tentando
   // conectar um canal que ja existe em outro perfil da mesma org.
   // Retorna a integracao ativa (nao soft-deleted) com profile incluido.
+  completeZernioReconnect(
+    org: string,
+    context: ZernioReconnectContext,
+    token: string
+  ) {
+    return this._integration.model.integration.updateMany({
+      where: {
+        id: context.integrationId,
+        organizationId: org,
+        internalId: context.internalId,
+        providerIdentifier: context.provider,
+        profileId: context.localProfileId,
+        updatedAt: context.expectedUpdatedAt
+          ? new Date(context.expectedUpdatedAt)
+          : null,
+        deletedAt: null,
+        organization: { deletedAt: null },
+        OR: [{ profileId: null }, { clientProfile: { deletedAt: null } }],
+      },
+      data: {
+        token: this.shouldEncryptTokens
+          ? encryptIntegrationToken(this._encryption, token)
+          : token,
+        tokenEncrypted: this.shouldEncryptTokens,
+        refreshNeeded: false,
+        refreshError: null,
+        refreshErrorAt: null,
+      },
+    });
+  }
+
   findActiveByOrgAndInternalIdWithProfile(org: string, internalId: string) {
     return this._integration.model.integration.findFirst({
       where: {

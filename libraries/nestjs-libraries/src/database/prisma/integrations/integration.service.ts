@@ -9,6 +9,8 @@ import {
 import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import {
+  ClientInformation,
+  ZernioReconnectContext,
   AnalyticsData,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
@@ -212,6 +214,89 @@ export class IntegrationService {
     return channel ? { profileId: channel.profileId ?? null } : null;
   }
 
+  async getZernioReconnectContext(
+    org: string,
+    internalId: string,
+    provider: string,
+    allowedProfileId?: string | null
+  ): Promise<ClientInformation> {
+    if (typeof internalId !== 'string' || !internalId.trim()) {
+      throw new HttpException(
+        'Choose the existing Zernio channel to reconnect.',
+        400
+      );
+    }
+    const channel =
+      await this._integrationRepository.findActiveByOrgAndInternalIdWithProfile(
+        org,
+        internalId
+      );
+    if (
+      !channel ||
+      !provider.startsWith('zernio-') ||
+      channel.providerIdentifier !== provider
+    ) {
+      throw new HttpException('Zernio channel not found', 404);
+    }
+    if (
+      allowedProfileId !== undefined &&
+      channel.profileId &&
+      channel.profileId !== allowedProfileId
+    ) {
+      throw new HttpException('Channel belongs to another profile', 403);
+    }
+    let metadata: {
+      zernioAccountId?: string;
+      lateAccountId?: string;
+      zernioProfileId?: string;
+      lateProfileId?: string;
+    } = {};
+    try {
+      metadata = JSON.parse(channel.customInstanceDetails || '{}');
+    } catch {}
+    const suffix = channel.profileId ? `_p${channel.profileId}` : '';
+    const accountId =
+      metadata?.zernioAccountId ||
+      metadata?.lateAccountId ||
+      (suffix && channel.internalId.endsWith(suffix)
+        ? channel.internalId.slice(0, -suffix.length)
+        : channel.internalId);
+    if (typeof accountId !== 'string' || !accountId)
+      throw new HttpException('Zernio account is missing', 400);
+    return {
+      client_id: '',
+      client_secret: '',
+      instanceUrl: decryptIntegrationToken(this._encryption, channel.token),
+      zernioReconnect: {
+        integrationId: channel.id,
+        internalId: channel.internalId,
+        expectedUpdatedAt: channel.updatedAt?.toISOString() || null,
+        localProfileId: channel.profileId,
+        provider,
+        accountId,
+        remoteProfileId: metadata?.zernioProfileId || metadata?.lateProfileId,
+      },
+    };
+  }
+
+  async completeZernioReconnect(
+    org: string,
+    context: ZernioReconnectContext,
+    token: string
+  ) {
+    const updated = await this._integrationRepository.completeZernioReconnect(
+      org,
+      context,
+      token
+    );
+    if (updated.count !== 1)
+      throw new HttpException(
+        'Channel changed during reconnection. Start again.',
+        409
+      );
+    return { id: context.integrationId, inBetweenSteps: false };
+  }
+
   getIntegrationsByInternalId(internalId: string) {
     return this._integrationRepository.getIntegrationsByInternalId(internalId);
   }
@@ -401,7 +486,9 @@ export class IntegrationService {
         // derrubar o refresh dos demais canais. Resumo redigido, nunca o objeto
         // cru (pode carregar corpo de requisicao com refresh_token).
         console.error(
-          `[refresh-tokens] integration=${integration.id} org=${integration.organizationId} falhou: ${summarizeError(err)}`
+          `[refresh-tokens] integration=${integration.id} org=${
+            integration.organizationId
+          } falhou: ${summarizeError(err)}`
         );
       }
     }
@@ -424,7 +511,10 @@ export class IntegrationService {
       }
       return;
     }
-    const integration = await this._integrationRepository.getIntegrationById(orgId, integrationId);
+    const integration = await this._integrationRepository.getIntegrationById(
+      orgId,
+      integrationId
+    );
     // HttpException (nao Error): um Error vira 500 no filtro global e a API
     // publica documenta 403/404 para chave de perfil fora do escopo.
     if (!integration) {
@@ -442,7 +532,12 @@ export class IntegrationService {
     return this._integrationRepository.disableChannel(org, id);
   }
 
-  async enableChannel(org: string, totalChannels: number, id: string, profileId?: string) {
+  async enableChannel(
+    org: string,
+    totalChannels: number,
+    id: string,
+    profileId?: string
+  ) {
     const integrations = (
       await this._integrationRepository.getIntegrationsList(org, profileId)
     ).filter((f) => !f.disabled);
@@ -568,7 +663,11 @@ export class IntegrationService {
       throw new HttpException('Invalid integration', HttpStatus.NOT_FOUND);
     }
 
-    if (profileId && getIntegration.profileId && getIntegration.profileId !== profileId) {
+    if (
+      profileId &&
+      getIntegration.profileId &&
+      getIntegration.profileId !== profileId
+    ) {
       throw new HttpException(
         'Integration does not belong to this profile',
         HttpStatus.FORBIDDEN
@@ -830,7 +929,9 @@ export class IntegrationService {
     return this._integrationManager
       .getAllPlugs()
       .find((p) => p.identifier === providerIdentifier)
-      ?.plugs.find((plug: { methodName: string }) => plug.methodName === methodName);
+      ?.plugs.find(
+        (plug: { methodName: string }) => plug.methodName === methodName
+      );
   }
 
   async createOrUpdatePlug(

@@ -12,7 +12,9 @@ jest.mock(
 
 jest.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
   IntegrationManager: jest.fn(),
-  socialIntegrationList: [],
+  socialIntegrationList: [
+    { identifier: 'zernio-youtube', maxLength: () => 100000 },
+  ],
 }));
 
 jest.mock('nostr-tools', () => ({}));
@@ -895,5 +897,129 @@ describe('PublicIntegrationsController - video e reconexao por perfil', () => {
     await expect(
       build().getIntegrationUrl('x', 'acc-1', { id: 'org-1' } as any, 'prof-1')
     ).resolves.toEqual({ url: 'https://x.com/auth' });
+  });
+});
+
+describe('schema Zernio na API publica', () => {
+  it('expoe type e title exigidos ao publicar no YouTube e conserva escopo', async () => {
+    const integrations = {
+      validateIntegrationProfile: jest.fn(),
+      getIntegrationById: jest
+        .fn()
+        .mockResolvedValue({ providerIdentifier: 'zernio-youtube' }),
+    };
+    const manager = {
+      getAllTools: () => ({}),
+      getAllRulesDescription: () => ({}),
+    };
+    const controller = new PublicIntegrationsController(
+      integrations as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      manager as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any
+    );
+    const result: any = await controller.getIntegrationSettings(
+      { id: 'org' } as any,
+      'perfil',
+      'canal'
+    );
+    expect(integrations.validateIntegrationProfile).toHaveBeenCalledWith(
+      'org',
+      'canal',
+      'perfil'
+    );
+    expect(result.output.settings.required).toEqual(
+      expect.arrayContaining(['type', 'title'])
+    );
+  });
+});
+
+describe('reconexao Zernio pela API publica', () => {
+  const context = {
+    client_id: '',
+    client_secret: '',
+    instanceUrl: 'API_SECRET',
+    zernioReconnect: {
+      integrationId: 'local',
+      internalId: 'remote_pclient',
+      provider: 'zernio-youtube',
+      accountId: 'remote',
+      localProfileId: 'client',
+      expectedUpdatedAt: null as string | null,
+    },
+  };
+  const service = {
+    getZernioReconnectContext: jest.fn().mockResolvedValue(context),
+  };
+  const provider = {
+    generateAuthUrl: jest
+      .fn()
+      .mockResolvedValue({
+        url: 'https://accounts.google.com/auth',
+        state: 'zst',
+        codeVerifier: 'cv',
+      }),
+  };
+  const manager = {
+    getAllowedSocialsIntegrations: () => ['zernio-youtube'],
+    getSocialIntegration: () => provider,
+  };
+  const controller = new PublicIntegrationsController(
+    service as any,
+    {} as any,
+    {} as any,
+    {} as any,
+    manager as any,
+    {} as any,
+    {} as any,
+    {} as any,
+    {} as any
+  );
+  beforeEach(() => jest.clearAllMocks());
+  it.each([undefined, '', '   '])(
+    'exige alvo explicito %s sem iniciar OAuth',
+    async (refresh) => {
+      await expect(
+        controller.getIntegrationUrl(
+          'zernio-youtube',
+          refresh as any,
+          { id: 'org' } as any,
+          undefined
+        )
+      ).rejects.toMatchObject({ status: 400 });
+      expect(service.getZernioReconnectContext).not.toHaveBeenCalled();
+      expect(provider.generateAuthUrl).not.toHaveBeenCalled();
+    }
+  );
+  it('usa a mesma conta e perfil do contexto sem expor a chave no Redis', async () => {
+    expect(
+      await controller.getIntegrationUrl(
+        'zernio-youtube',
+        'remote_pclient',
+        { id: 'org' } as any,
+        undefined
+      )
+    ).toEqual({ url: 'https://accounts.google.com/auth' });
+    expect(service.getZernioReconnectContext).toHaveBeenCalledWith(
+      'org',
+      'remote_pclient',
+      'zernio-youtube',
+      undefined
+    );
+    const external = (ioRedis.set as jest.Mock).mock.calls.find(
+      (args) => args[0] === 'external:zst'
+    )[1];
+    expect(external).not.toContain('API_SECRET');
+    expect(ioRedis.set).toHaveBeenCalledWith(
+      'profile:zst',
+      'client',
+      'EX',
+      3600
+    );
   });
 });

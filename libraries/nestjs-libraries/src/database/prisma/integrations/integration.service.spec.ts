@@ -33,11 +33,45 @@ const makeService = (repo: any) =>
 describe('IntegrationService', () => {
   it('usa namespace novo de analytics sem reutilizar variacao fabricada do cache antigo', async () => {
     const metric = [{ label: 'Views', data: [{ total: '12', date: 'day' }] }];
-    const repo = { getIntegrationById: jest.fn().mockResolvedValue({ id: 'int', profileId: 'perfil', type: 'social', providerIdentifier: 'facebook', tokenExpiration: new Date(Date.now() + 86400000) }) };
-    const service = new IntegrationService(repo as any, {} as any, { getSocialIntegration: jest.fn().mockReturnValue({}) } as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
-    (ioRedis.get as jest.Mock).mockImplementation(async key => JSON.stringify(key === 'integration:analytics-v2:org:int:7' ? metric : [{ ...metric[0], percentageChange: 5 }]));
-    expect(await service.checkAnalytics({ id: 'org' } as any, 'int', '7', false, 'perfil')).toEqual(metric);
-    expect(ioRedis.get).toHaveBeenCalledWith('integration:analytics-v2:org:int:7');
+    const repo = {
+      getIntegrationById: jest.fn().mockResolvedValue({
+        id: 'int',
+        profileId: 'perfil',
+        type: 'social',
+        providerIdentifier: 'facebook',
+        tokenExpiration: new Date(Date.now() + 86400000),
+      }),
+    };
+    const service = new IntegrationService(
+      repo as any,
+      {} as any,
+      { getSocialIntegration: jest.fn().mockReturnValue({}) } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any
+    );
+    (ioRedis.get as jest.Mock).mockImplementation(async (key) =>
+      JSON.stringify(
+        key === 'integration:analytics-v2:org:int:7'
+          ? metric
+          : [{ ...metric[0], percentageChange: 5 }]
+      )
+    );
+    expect(
+      await service.checkAnalytics(
+        { id: 'org' } as any,
+        'int',
+        '7',
+        false,
+        'perfil'
+      )
+    ).toEqual(metric);
+    expect(ioRedis.get).toHaveBeenCalledWith(
+      'integration:analytics-v2:org:int:7'
+    );
   });
   describe('checkAnalytics - renovacao e periodo (upstream 96b78476)', () => {
     const build = (analytics: jest.Mock) => {
@@ -52,11 +86,15 @@ describe('IntegrationService', () => {
           tokenExpiration: new Date(Date.now() + 86400000),
         })),
       };
-      const refresh = { refresh: jest.fn().mockResolvedValue({ accessToken: 'novo' }) };
+      const refresh = {
+        refresh: jest.fn().mockResolvedValue({ accessToken: 'novo' }),
+      };
       const service = new IntegrationService(
         repo as any,
         {} as any,
-        { getSocialIntegration: jest.fn().mockReturnValue({ analytics }) } as any,
+        {
+          getSocialIntegration: jest.fn().mockReturnValue({ analytics }),
+        } as any,
         {} as any,
         refresh as any,
         {} as any,
@@ -80,13 +118,25 @@ describe('IntegrationService', () => {
       const spy = jest.spyOn(service, 'checkAnalytics');
 
       await expect(
-        service.checkAnalytics({ id: 'org' } as any, 'int', '7', false, 'perfil')
+        service.checkAnalytics(
+          { id: 'org' } as any,
+          'int',
+          '7',
+          false,
+          'perfil'
+        )
       ).resolves.toEqual([]);
 
       expect(refresh.refresh).toHaveBeenCalledTimes(1);
       expect(analytics).toHaveBeenCalledTimes(2);
       expect(spy).toHaveBeenCalledTimes(2);
-      expect(spy.mock.calls[1]).toEqual([{ id: 'org' }, 'int', '7', true, 'perfil']);
+      expect(spy.mock.calls[1]).toEqual([
+        { id: 'org' },
+        'int',
+        '7',
+        true,
+        'perfil',
+      ]);
     });
 
     it('nao guarda falha de analytics no cache nem tenta renovar token saudavel', async () => {
@@ -95,7 +145,13 @@ describe('IntegrationService', () => {
         .mockRejectedValue(new Error('INSTAGRAM_ANALYTICS_UNAVAILABLE'));
       const { service, refresh } = build(analytics);
       await expect(
-        service.checkAnalytics({ id: 'org' } as any, 'int', '30', false, 'perfil')
+        service.checkAnalytics(
+          { id: 'org' } as any,
+          'int',
+          '30',
+          false,
+          'perfil'
+        )
       ).resolves.toEqual([]);
       expect(analytics).toHaveBeenCalledTimes(1);
       expect(ioRedis.set).not.toHaveBeenCalled();
@@ -109,8 +165,14 @@ describe('IntegrationService', () => {
       await service.checkAnalytics({ id: 'org' } as any, 'int', 'abc');
       await service.checkAnalytics({ id: 'org' } as any, 'int', 'Infinity');
 
-      expect(ioRedis.get).toHaveBeenNthCalledWith(1, 'integration:analytics-v2:org:int:7');
-      expect(ioRedis.get).toHaveBeenNthCalledWith(2, 'integration:analytics-v2:org:int:7');
+      expect(ioRedis.get).toHaveBeenNthCalledWith(
+        1,
+        'integration:analytics-v2:org:int:7'
+      );
+      expect(ioRedis.get).toHaveBeenNthCalledWith(
+        2,
+        'integration:analytics-v2:org:int:7'
+      );
       expect(analytics.mock.calls.map((c) => c[2])).toEqual([7, 7]);
     });
   });
@@ -120,7 +182,9 @@ describe('IntegrationService', () => {
       getCustomer: jest.fn().mockResolvedValue({ id: 'cli-1' }),
       getCustomerByName: jest.fn().mockResolvedValue(null),
       countCustomerIntegrationsOutsideProfile: jest.fn().mockResolvedValue(0),
-      updateCustomerName: jest.fn().mockResolvedValue({ id: 'cli-1', name: 'Novo' }),
+      updateCustomerName: jest
+        .fn()
+        .mockResolvedValue({ id: 'cli-1', name: 'Novo' }),
       ...over,
     });
 
@@ -129,8 +193,14 @@ describe('IntegrationService', () => {
       await expect(
         makeService(repo).updateCustomerName('org-1', 'cli-1', 'Novo')
       ).resolves.toEqual({ id: 'cli-1', name: 'Novo' });
-      expect(repo.countCustomerIntegrationsOutsideProfile).not.toHaveBeenCalled();
-      expect(repo.updateCustomerName).toHaveBeenCalledWith('org-1', 'cli-1', 'Novo');
+      expect(
+        repo.countCustomerIntegrationsOutsideProfile
+      ).not.toHaveBeenCalled();
+      expect(repo.updateCustomerName).toHaveBeenCalledWith(
+        'org-1',
+        'cli-1',
+        'Novo'
+      );
     });
 
     it('grupo de outra org (ou inexistente) responde 404', async () => {
@@ -146,7 +216,12 @@ describe('IntegrationService', () => {
         countCustomerIntegrationsOutsideProfile: jest.fn().mockResolvedValue(2),
       });
       await expect(
-        makeService(repo).updateCustomerName('org-1', 'cli-1', 'Novo', 'perfil-1')
+        makeService(repo).updateCustomerName(
+          'org-1',
+          'cli-1',
+          'Novo',
+          'perfil-1'
+        )
       ).rejects.toMatchObject({ status: 403 });
       await expect(
         makeService(repo).updateCustomerName('org-1', 'cli-1', 'Novo', null)
@@ -164,7 +239,12 @@ describe('IntegrationService', () => {
         getCustomerByName: jest.fn().mockResolvedValue({ id: 'cli-2' }),
       });
       await expect(
-        makeService(repo).updateCustomerName('org-1', 'cli-1', 'Novo', 'perfil-1')
+        makeService(repo).updateCustomerName(
+          'org-1',
+          'cli-1',
+          'Novo',
+          'perfil-1'
+        )
       ).rejects.toMatchObject({ status: 400 });
     });
   });
@@ -242,7 +322,11 @@ describe('IntegrationService', () => {
   });
 
   describe('disconnectChannel', () => {
-    const buildService = (repo: any, notification: any, statusEvent: any = {}) =>
+    const buildService = (
+      repo: any,
+      notification: any,
+      statusEvent: any = {}
+    ) =>
       new IntegrationService(
         repo,
         {} as any,
@@ -316,9 +400,7 @@ describe('IntegrationService', () => {
   describe('createOrUpdateIntegration (fail-soft do avatar)', () => {
     it('persiste a integracao com a picture original quando o upload do avatar falha', async () => {
       const repo = {
-        createOrUpdateIntegration: jest
-          .fn()
-          .mockResolvedValue({ id: 'int-1' }),
+        createOrUpdateIntegration: jest.fn().mockResolvedValue({ id: 'int-1' }),
       };
       const service = new IntegrationService(
         repo as any,
@@ -401,7 +483,9 @@ describe('IntegrationService', () => {
         needsToBeRefreshed: jest.fn().mockResolvedValue(integrations),
       };
       const manager = {
-        getSocialIntegration: jest.fn().mockReturnValue({ oneTimeToken: false }),
+        getSocialIntegration: jest
+          .fn()
+          .mockReturnValue({ oneTimeToken: false }),
       };
       const service = buildService(repo, manager);
 
@@ -563,7 +647,9 @@ describe('IntegrationService', () => {
         needsToBeRefreshed: jest.fn().mockResolvedValue(integrations),
       };
       const manager = {
-        getSocialIntegration: jest.fn().mockReturnValue({ oneTimeToken: false }),
+        getSocialIntegration: jest
+          .fn()
+          .mockReturnValue({ oneTimeToken: false }),
       };
       const service = buildService(repo, manager);
 
@@ -753,14 +839,20 @@ describe('IntegrationService', () => {
       );
       return { service, repo, manager };
     };
-    const body = (func: string, fields = [{ name: 'likesAmount', value: '10' }]) =>
-      ({ func, fields } as any);
+    const body = (
+      func: string,
+      fields = [{ name: 'likesAmount', value: '10' }]
+    ) => ({ func, fields } as any);
 
     it('integracao fora da org responde 404 sem gravar', async () => {
       const { service, repo } = makePlugService(null);
       let thrown: any;
       try {
-        await service.createOrUpdatePlug('org-1', 'int-1', body('autoRepostPost'));
+        await service.createOrUpdatePlug(
+          'org-1',
+          'int-1',
+          body('autoRepostPost')
+        );
       } catch (err) {
         thrown = err;
       }
@@ -770,7 +862,10 @@ describe('IntegrationService', () => {
     });
 
     it('func que nao e um plug registrado do provider responde 400 sem gravar', async () => {
-      const { service, repo } = makePlugService({ id: 'int-1', providerIdentifier: 'x' });
+      const { service, repo } = makePlugService({
+        id: 'int-1',
+        providerIdentifier: 'x',
+      });
       for (const func of ['readOrFetch', 'fetch', 'post', 'x-autoRepostPost']) {
         let thrown: any;
         try {
@@ -785,7 +880,10 @@ describe('IntegrationService', () => {
     });
 
     it('campo nao declarado pelo plug responde 400', async () => {
-      const { service, repo } = makePlugService({ id: 'int-1', providerIdentifier: 'x' });
+      const { service, repo } = makePlugService({
+        id: 'int-1',
+        providerIdentifier: 'x',
+      });
       let thrown: any;
       try {
         await service.createOrUpdatePlug(
@@ -801,7 +899,10 @@ describe('IntegrationService', () => {
     });
 
     it('plug registrado com os campos declarados grava', async () => {
-      const { service, repo } = makePlugService({ id: 'int-1', providerIdentifier: 'x' });
+      const { service, repo } = makePlugService({
+        id: 'int-1',
+        providerIdentifier: 'x',
+      });
       await expect(
         service.createOrUpdatePlug('org-1', 'int-1', body('autoRepostPost'))
       ).resolves.toEqual({ activated: true });
@@ -813,9 +914,17 @@ describe('IntegrationService', () => {
     });
 
     it('changePlugActivation exige plug da org e canal do perfil', async () => {
-      const { service, repo } = makePlugService({ id: 'int-1', providerIdentifier: 'x', profileId: 'prof-2' });
-      (repo as any).getPlugForOrg = jest.fn().mockResolvedValue({ id: 'plug-1', integrationId: 'int-1' });
-      (repo as any).changePlugActivation = jest.fn().mockResolvedValue({ id: 'plug-1' });
+      const { service, repo } = makePlugService({
+        id: 'int-1',
+        providerIdentifier: 'x',
+        profileId: 'prof-2',
+      });
+      (repo as any).getPlugForOrg = jest
+        .fn()
+        .mockResolvedValue({ id: 'plug-1', integrationId: 'int-1' });
+      (repo as any).changePlugActivation = jest
+        .fn()
+        .mockResolvedValue({ id: 'plug-1' });
 
       let thrown: any;
       try {
@@ -840,8 +949,14 @@ describe('IntegrationService', () => {
     });
 
     it('processPlugs nao invoca funcao que nao e plug registrado (linha legada) e encerra', async () => {
-      const { service, repo, manager } = makePlugService({ id: 'int-1', providerIdentifier: 'x' });
-      const provider = { autoRepostPost: jest.fn().mockResolvedValue(true), readOrFetch: jest.fn() };
+      const { service, repo, manager } = makePlugService({
+        id: 'int-1',
+        providerIdentifier: 'x',
+      });
+      const provider = {
+        autoRepostPost: jest.fn().mockResolvedValue(true),
+        readOrFetch: jest.fn(),
+      };
       manager.getSocialIntegration.mockReturnValue(provider);
       repo.getPlug.mockResolvedValue({
         id: 'plug-1',
@@ -851,7 +966,13 @@ describe('IntegrationService', () => {
       });
 
       await expect(
-        service.processPlugs({ plugId: 'plug-1', postId: 'p', delay: 0, totalRuns: 1, currentRun: 1 })
+        service.processPlugs({
+          plugId: 'plug-1',
+          postId: 'p',
+          delay: 0,
+          totalRuns: 1,
+          currentRun: 1,
+        })
       ).resolves.toBe(true);
       expect(provider.readOrFetch).not.toHaveBeenCalled();
 
@@ -861,8 +982,101 @@ describe('IntegrationService', () => {
         data: '[{"name":"likesAmount","value":"10"}]',
         integration: { providerIdentifier: 'x', token: 'tok' },
       });
-      await service.processPlugs({ plugId: 'plug-1', postId: 'p', delay: 0, totalRuns: 1, currentRun: 1 });
+      await service.processPlugs({
+        plugId: 'plug-1',
+        postId: 'p',
+        delay: 0,
+        totalRuns: 1,
+        currentRun: 1,
+      });
       expect(provider.autoRepostPost).toHaveBeenCalled();
     });
+  });
+});
+
+describe('reconexao Zernio sem recriar canal', () => {
+  const target = {
+    id: 'local',
+    internalId: 'remote_pcliente',
+    profileId: 'cliente',
+    providerIdentifier: 'zernio-youtube',
+    token: 'api',
+    customInstanceDetails: JSON.stringify({
+      zernioAccountId: 'remote',
+      zernioProfileId: 'z-profile',
+    }),
+  };
+  it.each([undefined, '', '   '])(
+    'sem alvo explicito %s nao consulta o banco',
+    async (internalId) => {
+      const repo = { findActiveByOrgAndInternalIdWithProfile: jest.fn() };
+      await expect(
+        makeService(repo).getZernioReconnectContext(
+          'org',
+          internalId as any,
+          'zernio-youtube'
+        )
+      ).rejects.toMatchObject({ status: 400 });
+      expect(
+        repo.findActiveByOrgAndInternalIdWithProfile
+      ).not.toHaveBeenCalled();
+    }
+  );
+  it('amarra org e perfil ao canal existente', async () => {
+    const repo = {
+      findActiveByOrgAndInternalIdWithProfile: jest
+        .fn()
+        .mockResolvedValue(target),
+    };
+    const service = makeService(repo);
+    const result = await service.getZernioReconnectContext(
+      'org',
+      'remote_pcliente',
+      'zernio-youtube',
+      'cliente'
+    );
+    expect(result.zernioReconnect).toMatchObject({
+      integrationId: 'local',
+      accountId: 'remote',
+      localProfileId: 'cliente',
+    });
+    await expect(
+      service.getZernioReconnectContext(
+        'org',
+        'remote_pcliente',
+        'zernio-youtube',
+        'outro'
+      )
+    ).rejects.toMatchObject({ status: 403 });
+    expect(repo.findActiveByOrgAndInternalIdWithProfile).toHaveBeenCalledWith(
+      'org',
+      'remote_pcliente'
+    );
+  });
+  it('atualiza somente o alvo original e falha se canal foi removido ou movido', async () => {
+    const repo = {
+      completeZernioReconnect: jest.fn().mockResolvedValue({ count: 1 }),
+    };
+    const service = makeService(repo);
+    const context: any = {
+      integrationId: 'local',
+      internalId: 'remote_pcliente',
+      localProfileId: 'cliente',
+      accountId: 'remote',
+      provider: 'zernio-youtube',
+      expectedUpdatedAt: null,
+    };
+    expect(
+      await service.completeZernioReconnect('org', context, 'api')
+    ).toEqual({ id: 'local', inBetweenSteps: false });
+    expect(repo.completeZernioReconnect).toHaveBeenCalledWith(
+      'org',
+      context,
+      'api'
+    );
+    repo.completeZernioReconnect.mockResolvedValue({ count: 0 });
+    await expect(
+      service.completeZernioReconnect('org', context, 'api')
+    ).rejects.toMatchObject({ status: 409 });
   });
 });

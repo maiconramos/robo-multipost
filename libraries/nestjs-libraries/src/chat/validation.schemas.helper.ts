@@ -1,3 +1,4 @@
+import { allProviders } from '../dtos/posts/providers-settings/all.providers.settings';
 import {
   validationMetadatasToSchemas,
   targetConstructorToSchema,
@@ -27,4 +28,12 @@ export function getValidationSchemas() {
       },
     },
   });
+}
+
+/** Discovery and publish validation share one provider-to-DTO registry. */
+export function getProviderSettingsSchema(identifier: string) {
+  const dto = allProviders().find(
+    (provider) => provider.name === identifier
+  )?.value;
+  return dto ? getValidationSchemas()[dto.name] : undefined;
 }

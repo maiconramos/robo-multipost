@@ -1,11 +1,23 @@
 import { Integration } from '@prisma/client';
 
+export interface ZernioReconnectContext {
+  integrationId: string;
+  internalId: string;
+  localProfileId: string | null;
+  provider: string;
+  accountId: string;
+  remoteProfileId?: string;
+  expectedUpdatedAt: string | null;
+}
+
 export interface ClientInformation {
   client_id: string;
   client_secret: string;
   instanceUrl: string;
   /** Explicit, separate consent for Facebook comment automations. */
   facebookAutomation?: boolean;
+  /** Server-derived reconnect target; never accepted from the browser. */
+  zernioReconnect?: ZernioReconnectContext;
 }
 export interface IAuthenticator {
   authenticate(
@@ -86,7 +98,6 @@ export interface AnalyticsData {
   data: Array<{ total: string; date: string }>;
   percentageChange?: number;
 }
-
 
 export type GenerateAuthUrlResponse = {
   url: string;
