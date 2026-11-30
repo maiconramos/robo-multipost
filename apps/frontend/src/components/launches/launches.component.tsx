@@ -1,4 +1,5 @@
 'use client';
+import { channelReconnectUrl } from '@gitroom/frontend/components/launches/channel.reconnect';
 
 import {
   AddProviderButton,
@@ -586,17 +587,23 @@ export const LaunchesComponent = () => {
           return;
         }
 
-        const { url } = await (
-          await fetch(
-            `/integrations/social/${integration.identifier}?refresh=${integration.internalId}`,
-            {
-              method: 'GET',
-            }
-          )
-        ).json();
-        window.location.href = url;
+        try {
+          window.location.href = await channelReconnectUrl(
+            fetch,
+            integration.identifier,
+            integration.internalId
+          );
+        } catch {
+          toast.show(
+            t(
+              'channel_reconnect_failed',
+              'Could not start reconnection. Check the connection in Credentials or Zernio and try again.'
+            ),
+            'warning'
+          );
+        }
       },
-    [openWeb3]
+    [openWeb3, fetch, toast, t]
   );
   useEffect(() => {
     if (typeof window === 'undefined') {

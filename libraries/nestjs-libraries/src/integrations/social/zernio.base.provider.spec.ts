@@ -3,7 +3,7 @@ jest.mock('../../upload/public-url.fetch', () => ({
 }));
 jest.mock('@zernio/node', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({
-  ioRedis: {},
+  ioRedis: { get: jest.fn(), set: jest.fn(), del: jest.fn() },
 }));
 import Zernio from '@zernio/node';
 import { ZernioBaseProvider } from './zernio.base.provider';
@@ -334,5 +334,151 @@ describe('configuracao no envio Zernio', () => {
     expect(
       createPost.mock.calls[0][0].body.platforms[0].platformSpecificData
     ).not.toHaveProperty('type');
+  });
+});
+
+import { ioRedis } from '../../redis/redis.service';
+describe('reconexao Zernio', () => {
+  const listAccounts = jest.fn();
+  const getConnectUrl = jest.fn();
+  const getAccountHealth = jest.fn();
+  const target = {
+    integrationId: 'local',
+    internalId: 'remote_pcliente',
+    localProfileId: 'cliente',
+    accountId: 'remote',
+    provider: 'zernio-youtube',
+    remoteProfileId: 'remote-profile',
+  };
+  const client = {
+    client_id: '',
+    client_secret: '',
+    instanceUrl: 'API_SECRET',
+    zernioReconnect: target,
+  };
+  const provider = new ZernioBaseProvider('youtube', 'YouTube', 1000);
+  let stored: string;
+  const frontendUrl = process.env.FRONTEND_URL;
+  afterAll(() => {
+    if (frontendUrl === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = frontendUrl;
+  });
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.FRONTEND_URL = 'https://multipost.example';
+    (Zernio as unknown as jest.Mock).mockImplementation(() => ({
+      accounts: { listAccounts, getAccountHealth },
+      connect: { getConnectUrl },
+    }));
+    listAccounts.mockResolvedValue({
+      data: {
+        accounts: [
+          {
+            _id: 'remote',
+            platform: 'youtube',
+            profileId: { _id: 'remote-profile' },
+            isActive: true,
+          },
+        ],
+      },
+    });
+    getConnectUrl.mockResolvedValue({
+      data: { authUrl: 'https://accounts.google.com/auth' },
+    });
+    getAccountHealth.mockResolvedValue({
+      data: {
+        accountId: 'remote',
+        platform: 'youtube',
+        status: 'healthy',
+        tokenStatus: { valid: true },
+        permissions: { canPost: true },
+      },
+    });
+    (ioRedis.set as jest.Mock).mockImplementation(async (_key, value) => {
+      stored = value;
+      return 'OK';
+    });
+    (ioRedis.get as jest.Mock).mockImplementation(async () => stored);
+    (ioRedis.del as jest.Mock).mockResolvedValue(1);
+  });
+  it('usa perfil real e trava a conta, com state no retorno e chave cifrada', async () => {
+    const result = await provider.generateAuthUrl(client as any);
+    expect(getConnectUrl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: expect.objectContaining({
+          profileId: 'remote-profile',
+          reconnectAccountId: 'remote',
+          redirect_url: expect.stringContaining('state='),
+        }),
+      })
+    );
+    expect(stored).not.toContain('API_SECRET');
+    const auth = await provider.authenticate({
+      code: 'remote',
+      codeVerifier: result.codeVerifier,
+      state: result.state,
+    });
+    expect(auth.id).toBe('remote_pcliente');
+    expect(auth.accessToken).toBe('API_SECRET');
+  });
+  it.each(['', 'http://unsafe.example', 'javascript:alert(1)'])(
+    'recusa URL invalida %s',
+    async (url) => {
+      getConnectUrl.mockResolvedValue({ data: { authUrl: url } });
+      await expect(
+        provider.generateAuthUrl(client as any)
+      ).rejects.toMatchObject({ message: expect.any(String) });
+      expect(ioRedis.set).not.toHaveBeenCalled();
+    }
+  );
+  it('nao inventa perfil quando falta contexto de reconexao', async () => {
+    await expect(
+      provider.generateAuthUrl({ ...client, zernioReconnect: undefined } as any)
+    ).rejects.toMatchObject({ message: expect.any(String) });
+    expect(getConnectUrl).not.toHaveBeenCalled();
+  });
+  it('recusa conta errada ou state reutilizado', async () => {
+    const result = await provider.generateAuthUrl(client as any);
+    await expect(
+      provider.authenticate({
+        code: 'other',
+        codeVerifier: result.codeVerifier,
+        state: result.state,
+      })
+    ).rejects.toMatchObject({ message: expect.any(String) });
+    (ioRedis.del as jest.Mock).mockResolvedValue(0);
+    await expect(
+      provider.authenticate({
+        code: 'remote',
+        codeVerifier: result.codeVerifier,
+        state: result.state,
+      })
+    ).rejects.toMatchObject({ message: expect.any(String) });
+  });
+  it('nao confirma token remoto desconectado', async () => {
+    const result = await provider.generateAuthUrl(client as any);
+    getAccountHealth.mockResolvedValue({
+      data: { status: 'error', tokenStatus: { valid: false } },
+    });
+    await expect(
+      provider.authenticate({
+        code: 'remote',
+        codeVerifier: result.codeVerifier,
+        state: result.state,
+      })
+    ).rejects.toMatchObject({ message: expect.any(String) });
+  });
+  it('recusa plataforma ou perfil remoto diferente antes de autorizar', async () => {
+    listAccounts.mockResolvedValue({
+      data: {
+        accounts: [
+          { _id: 'remote', platform: 'instagram', profileId: 'remote-profile' },
+        ],
+      },
+    });
+    await expect(provider.generateAuthUrl(client as any)).rejects.toMatchObject(
+      { message: expect.any(String) }
+    );
+    expect(getConnectUrl).not.toHaveBeenCalled();
   });
 });

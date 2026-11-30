@@ -1,4 +1,5 @@
 {
+  "channel_reconnect_failed": "Não foi possível iniciar a reconexão. Confira a conexão em Credenciais ou na Zernio e tente novamente.",
   "automation_text_tools": "Ferramentas de texto",
   "automation_text_count": "Caracteres",
   "automation_text_limit": "A inserção ultrapassa o limite de caracteres.",

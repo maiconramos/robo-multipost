@@ -1,4 +1,5 @@
 'use client';
+import { zernioCallbackParams } from './channel.reconnect';
 
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HttpStatusCode } from 'axios';
@@ -43,6 +44,7 @@ export const ContinueIntegration: FC<{
   const [successState, setSuccessState] = useState<SuccessState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const facebookAutomationStarted = useRef(false);
+  const zernioReconnectStarted = useRef(false);
 
   // Helper to handle navigation - redirects if logged or returnURL exists, otherwise shows inline
   const navigateOrShow = useCallback(
@@ -62,6 +64,8 @@ export const ContinueIntegration: FC<{
     [logged, push]
   );
   const modifiedParams = useMemo(() => {
+    if (provider.startsWith('zernio-'))
+      return zernioCallbackParams(searchParams);
     // Farcaster: o code (requestId do signer) vem da aba, nunca da URL
     if (provider === 'wrapcast') {
       return {
@@ -118,6 +122,10 @@ export const ContinueIntegration: FC<{
 
   useEffect(() => {
     (async () => {
+      if (provider.startsWith('zernio-')) {
+        if (zernioReconnectStarted.current) return;
+        zernioReconnectStarted.current = true;
+      }
       if (
         provider === 'facebook' &&
         typeof searchParams.state === 'string' &&

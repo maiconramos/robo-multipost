@@ -7,6 +7,11 @@ Fork do [Postiz](https://github.com/gitroomhq/postiz-app) (AGPL-3.0).
 
 ## [Unreleased]
 
+### Corrigido — reconexão de canais Zernio
+
+- Reconectar usa a conta e o perfil Zernio existentes, com validação de identidade e saúde remota. A conclusão renova apenas as credenciais e pendências do mesmo canal, sem recriar IDs, alterar metadados, reativar canais desabilitados ou mexer nos posts/agendamentos.
+- Falhas ao iniciar a autorização mostram uma mensagem em vez de redirecionar para uma URL inválida. O retorno trata o accountId da Zernio e recusa conta/perfil incorretos e links reutilizados.
+
 ### Corrigido — diagnóstico de publicação na API e MCP
 
 - Detalhes de posts mostram um resumo seguro das falhas conhecidas, sem respostas brutas, credenciais ou URLs assinadas. Erros de validação no MCP preservam o código HTTP e acrescentam as mensagens dos campos. Falhas terminais da Zernio incluem a orientação da rede quando disponível, sem reenviar a publicação.

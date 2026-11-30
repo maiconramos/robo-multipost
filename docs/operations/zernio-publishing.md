@@ -53,3 +53,19 @@ A prova cobre envio e aplicação da capa pela rede, não apenas o aceite da Zer
 - Uma execução conjunta de testes de dois projetos excedeu o heap; as suítes afetadas foram executadas separadamente e passaram. Node local 22.22.3, abaixo do patch 22.23.4 declarado pelo projeto; o pipeline de release deve usar a versão fixada.
 
 A próxima imagem sugerida, após revisão e autorização de release, é `ghcr.io/maiconramos/robo-multipost:0.7.0-rc.16` contendo este PR. Essa imagem não foi gerada nem publicada nesta tarefa. A tag `prerelease` atual não garante esta correção até uma nova release.
+
+## Reconexão de canais existentes
+
+O botão de reconexão do calendário e de Status usa o mesmo canal local (`GET /integrations/social/zernio-<rede>?refresh=<internalId>`). A API pública (`GET /public/v1/social/zernio-<rede>?refresh=<internalId>`) usa o mesmo contexto e exige alvo explícito. O servidor resolve a conta remota nos metadados do canal (incluindo o formato legado Late), verifica o acesso da organização/perfil e consulta o perfil Zernio real. O início envia `reconnectAccountId` para impedir que outra conta substitua a original. Não cria perfis remotos fictícios.
+
+O retorno de autorização traz `accountId` e um state aleatório, de uso único e válido por uma hora. A chave Zernio fica cifrada no estado temporário. O servidor confirma ID, rede, perfil e saúde da conta na Zernio antes de limpar as pendências locais. O retorno não pode escolher outro canal pelo campo `refresh`.
+
+A escrita condicional atualiza apenas token cifrado e flags de reconexão: mantém ID local, internalId, perfil, customInstanceDetails, estado manual de desativação, horários, histórico e todos os posts/agendamentos. A versão do canal (`updatedAt`) também é comparada: se outro fluxo/credencial alterou a linha, a reconexão antiga não a sobrescreve. Se o canal ou perfil foi excluído/movido durante a autorização, a conclusão falha sem recriar a linha.
+
+A autorização de cada rede continua sendo feita no navegador da própria Zernio/rede. Quando o tipo de conta não oferece uma URL OAuth nesse endpoint (por exemplo, uma conexão por credenciais), a interface orienta conferir/reconectar no painel Zernio em vez de abrir uma página inválida. Nenhuma autorização externa é concluída automaticamente nesta validação local.
+
+### Validação local da reconexão — 30/11/2026
+
+- 99 testes de provider/service/repository, 7 dos controllers de reconexão, 45 da API pública e 7 do frontend aprovados (158 na seleção). Cobrem uso único, conta/perfil/rede errados, ausência do alvo, callback sem contexto, versão concorrente e escrita limitada sem upsert nem mudanças em posts.
+- Typecheck de frontend, backend e orchestrator aprovado; lint focado e `git diff --check` aprovados. O lint global permanece bloqueado pela configuração preexistente descrita acima.
+- Navegador: simulação local importando o helper real deste PR confirmou falha sem navegação e interpretação do retorno `accountId/state`, ignorando o `refresh` vindo da URL. Não foi uma reconexão OAuth real nem uma prova do diálogo externo; nenhuma conta externa foi reconectada, nenhum post foi publicado e não houve deploy.

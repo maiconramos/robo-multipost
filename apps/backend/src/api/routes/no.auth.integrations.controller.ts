@@ -24,7 +24,10 @@ import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permis
 import { ApiTags } from '@nestjs/swagger';
 import { NotEnoughScopesFilter } from '@gitroom/nestjs-libraries/integrations/integration.missing.scopes';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
-import { AuthTokenDetails } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import {
+  AuthTokenDetails,
+  ClientInformation,
+} from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { NotEnoughScopes } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import {
   AuthorizationActions,
@@ -89,11 +92,14 @@ export class NoAuthIntegrationsController {
     // that a page refresh during step-2 selection doesn't cause "Invalid state".
     // The key expires naturally after 1 hour; the auth code itself is one-time
     // and will be rejected by the provider on any subsequent authenticate() call.
-    if (!integrationProvider.customFields && !integrationProvider.isBetweenSteps) {
+    if (
+      !integrationProvider.customFields &&
+      !integrationProvider.isBetweenSteps
+    ) {
       await ioRedis.del(`login:${body.state}`);
     }
 
-    const details = await ioRedis.get(`external:${body.state}`) || undefined;
+    const details = (await ioRedis.get(`external:${body.state}`)) || undefined;
 
     if (details) {
       await ioRedis.del(`external:${body.state}`);
@@ -109,7 +115,7 @@ export class NoAuthIntegrationsController {
       await ioRedis.del(`onboarding:${body.state}`);
     }
 
-    const profileId = await ioRedis.get(`profile:${body.state}`) || undefined;
+    const profileId = (await ioRedis.get(`profile:${body.state}`)) || undefined;
     if (profileId) {
       await ioRedis.del(`profile:${body.state}`);
     }
@@ -138,7 +144,7 @@ export class NoAuthIntegrationsController {
         );
 
         if (typeof auth === 'string') {
-          return ({
+          return {
             error: auth,
             accessToken: '',
             id: '',
@@ -146,7 +152,7 @@ export class NoAuthIntegrationsController {
             picture: '',
             username: '',
             additionalSettings: [],
-          });
+          };
         }
 
         if (refresh && integrationProvider.reConnect) {
@@ -161,15 +167,15 @@ export class NoAuthIntegrationsController {
             // default sobrescreve com body.refresh, descartando o refresh_token
             // e quebrando a renovacao automatica horas depois.
             if (integrationProvider.keepReconnectAuthTokens) {
-              return ({
+              return {
                 ...newAuth,
                 refreshToken: auth.refreshToken,
                 expiresIn: auth.expiresIn,
-              });
+              };
             }
-            return ({ ...newAuth, refreshToken: body.refresh });
+            return { ...newAuth, refreshToken: body.refresh };
           } catch (err: any) {
-            return ({
+            return {
               error: err.message,
               accessToken: '',
               id: '',
@@ -177,14 +183,14 @@ export class NoAuthIntegrationsController {
               picture: '',
               username: '',
               additionalSettings: [],
-            });
+            };
           }
         }
 
-        return (auth);
+        return auth;
       } catch (err) {
         if (err instanceof NotEnoughScopes) {
-          return ({
+          return {
             error: err.message,
             accessToken: '',
             id: '',
@@ -192,7 +198,7 @@ export class NoAuthIntegrationsController {
             picture: '',
             username: '',
             additionalSettings: [],
-          });
+          };
         }
 
         // Loga a causa para diagnosticar falhas silenciosas do OAuth (troca de
@@ -200,12 +206,14 @@ export class NoAuthIntegrationsController {
         // "Authentication failed" — resumida: stack/cause/objeto inteiro
         // podiam levar o corpo da troca de token ao log.
         Logger.error(
-          `[connectSocialMedia] ${integration} authenticate() failed: ${summarizeError(err)}`,
+          `[connectSocialMedia] ${integration} authenticate() failed: ${summarizeError(
+            err
+          )}`,
           undefined,
           'NoAuthIntegrationsController'
         );
 
-        return ({
+        return {
           error: 'Authentication failed',
           accessToken: '',
           id: '',
@@ -213,7 +221,7 @@ export class NoAuthIntegrationsController {
           picture: '',
           username: '',
           additionalSettings: [],
-        });
+        };
       }
     })();
 
@@ -228,6 +236,29 @@ export class NoAuthIntegrationsController {
     if (refresh && String(id) !== String(refresh)) {
       throw new NotEnoughScopes(
         'Please refresh the channel that needs to be refreshed'
+      );
+    }
+
+    const reconnect = details
+      ? (JSON.parse(details) as ClientInformation).zernioReconnect
+      : undefined;
+    if (integration.startsWith('zernio-')) {
+      if (
+        !reconnect ||
+        reconnect.provider !== integration ||
+        reconnect.internalId !== refresh ||
+        reconnect.internalId !== id ||
+        (reconnect.localProfileId || undefined) !== profileId
+      ) {
+        throw new HttpException(
+          'Invalid Zernio reconnection target. Start again.',
+          400
+        );
+      }
+      return this._integrationService.completeZernioReconnect(
+        org.id,
+        reconnect,
+        accessToken
       );
     }
 
@@ -407,7 +438,11 @@ export class NoAuthIntegrationsController {
     const provider = `zernio-${platform}`;
 
     // Redirect to frontend with the account data
-    const redirectUrl = `${process.env.FRONTEND_URL}/integrations/social/${provider}?code=${encodeURIComponent(accountId)}&state=${encodeURIComponent(state)}`;
+    const redirectUrl = `${
+      process.env.FRONTEND_URL
+    }/integrations/social/${provider}?code=${encodeURIComponent(
+      accountId
+    )}&state=${encodeURIComponent(state)}`;
     return res.redirect(redirectUrl);
   }
 

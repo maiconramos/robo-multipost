@@ -1,3 +1,5 @@
+import type { ClientInformation } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import { publicErrorMessage } from '@gitroom/nestjs-libraries/services/public.error.message';
 import {
   Body,
   Controller,
@@ -341,44 +343,20 @@ export class IntegrationsController {
     }
 
     try {
-      let getExternalUrl:
-        | { client_id: string; client_secret: string; instanceUrl: string }
-        | undefined;
-
+      let getExternalUrl: ClientInformation | undefined;
       if (isZernioProvider) {
-        let zernioApiKey: string | null = null;
-        if (profile?.id) {
-          zernioApiKey = await this._profileService.getDecryptedZernioApiKey(
-            profile.id
+        if (!refresh)
+          throw new HttpException(
+            'Use the Zernio connector to add an account.',
+            400
           );
-          // If profile has no key, check if org shares Zernio with profiles
-          if (!zernioApiKey) {
-            const shareSettings =
-              await this._organizationService.getShareZernioWithProfiles(
-                org.id
-              );
-            if (shareSettings?.shareZernioWithProfiles) {
-              zernioApiKey =
-                await this._organizationService.getDecryptedZernioApiKey(
-                  org.id
-                );
-            }
-          }
-        } else {
-          // No active profile — use org-level key
-          zernioApiKey =
-            await this._organizationService.getDecryptedZernioApiKey(org.id);
-        }
-        if (!zernioApiKey) {
-          throw new Error(
-            'Zernio API key not configured. Go to Settings > Zernio to configure it.'
+        getExternalUrl =
+          await this._integrationService.getZernioReconnectContext(
+            org.id,
+            refresh,
+            integration,
+            getOrgRole(org) === 'USER' ? profile?.id ?? null : undefined
           );
-        }
-        getExternalUrl = {
-          client_id: '',
-          client_secret: '',
-          instanceUrl: zernioApiKey,
-        };
       } else if (integrationProvider.externalUrl) {
         getExternalUrl = {
           ...(await integrationProvider.externalUrl(externalUrl)),
@@ -466,18 +444,34 @@ export class IntegrationsController {
       await ioRedis.set(`login:${state}`, codeVerifier, 'EX', 3600);
       await ioRedis.set(
         `external:${state}`,
-        JSON.stringify(getExternalUrl),
+        JSON.stringify(
+          getExternalUrl?.zernioReconnect
+            ? { ...getExternalUrl, instanceUrl: '' }
+            : getExternalUrl
+        ),
         'EX',
         3600
       );
 
-      if (profile?.id) {
-        await ioRedis.set(`profile:${state}`, profile.id, 'EX', 3600);
+      const flowProfileId = getExternalUrl?.zernioReconnect
+        ? getExternalUrl.zernioReconnect.localProfileId
+        : profile?.id;
+      if (flowProfileId) {
+        await ioRedis.set(`profile:${state}`, flowProfileId, 'EX', 3600);
       }
 
       return { url };
     } catch (err) {
-      return { err: true };
+      return {
+        err: true,
+        ...(isZernioProvider
+          ? {
+              message:
+                publicErrorMessage(err instanceof Error ? err.message : '') ||
+                'Could not start Zernio reconnection.',
+            }
+          : {}),
+      };
     }
   }
 

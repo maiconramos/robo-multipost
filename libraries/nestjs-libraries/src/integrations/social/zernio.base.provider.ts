@@ -9,7 +9,8 @@ import {
   PendingCheckResponse,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { EncryptionService } from '../../crypto/encryption.service';
+import { NotEnoughScopes } from '../social.abstract';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import {
   BadBody,
@@ -125,81 +126,145 @@ export class ZernioBaseProvider
   async generateAuthUrl(
     clientInformation?: ClientInformation
   ): Promise<GenerateAuthUrlResponse> {
-    const state = makeSecureId(20);
-    const codeVerifier = makeSecureId(10);
-    const zernioApiKey = clientInformation?.instanceUrl;
-
-    if (!zernioApiKey) {
-      throw new Error(
-        'Zernio API key not configured. Go to Settings > Zernio to configure it.'
+    const target = clientInformation?.zernioReconnect;
+    const apiKey = clientInformation?.instanceUrl;
+    if (!target || target.provider !== this.identifier || !apiKey) {
+      throw new NotEnoughScopes(
+        'Start reconnection from the existing Zernio channel. To add a channel, use the Zernio connector.'
       );
     }
-
-    const zernio = new Zernio({ apiKey: zernioApiKey });
-    const profileId = `postiz_${makeId(10)}`;
-    const redirectUrl = `${process.env.FRONTEND_URL}/integrations/social/${this.identifier}`;
-
-    const { data } = await zernio.connect.getConnectUrl({
+    const zernio = new Zernio({ apiKey });
+    const { data, error } = await zernio.accounts.listAccounts();
+    const account =
+      !error &&
+      data?.accounts?.find(
+        (a: { _id?: string; platform?: string }) =>
+          a._id === target.accountId && a.platform === this.platform
+      );
+    const remoteProfile = account?.profileId;
+    const profileId =
+      typeof remoteProfile === 'string' ? remoteProfile : remoteProfile?._id;
+    if (
+      !account ||
+      !profileId ||
+      (target.remoteProfileId && target.remoteProfileId !== profileId)
+    ) {
+      throw new NotEnoughScopes(
+        'The original Zernio account or profile is unavailable. Check the channel in Zernio.'
+      );
+    }
+    const state = makeSecureId(32);
+    const codeVerifier = makeSecureId(32);
+    const redirect = new URL(
+      `/integrations/social/${this.identifier}`,
+      process.env.FRONTEND_URL
+    );
+    redirect.searchParams.set('state', state);
+    const result = await zernio.connect.getConnectUrl({
       path: { platform: this.platform as any },
       query: {
         profileId,
-        redirect_url: redirectUrl,
-      },
+        reconnectAccountId: target.accountId,
+        redirect_url: redirect.href,
+      } as any,
     });
-
+    let url: URL;
+    try {
+      url = new URL(result.data?.authUrl || '');
+    } catch {
+      throw new NotEnoughScopes(
+        'Could not start reconnection in Zernio. Check the account or reconnect it in the Zernio dashboard.'
+      );
+    }
+    if (result.error || url.protocol !== 'https:')
+      throw new NotEnoughScopes(
+        'Zernio did not return a valid reconnection URL.'
+      );
     await ioRedis.set(
       `zernio:${codeVerifier}`,
-      JSON.stringify({ zernioApiKey, profileId }),
+      JSON.stringify({
+        target: { ...target, remoteProfileId: profileId },
+        encryptedApiKey: new EncryptionService().encrypt(apiKey),
+        state,
+      }),
       'EX',
       3600
     );
-
-    return {
-      url: data?.authUrl || '',
-      codeVerifier,
-      state,
-    };
+    return { url: url.href, codeVerifier, state };
   }
 
   async authenticate(params: {
     code: string;
     codeVerifier: string;
     refresh?: string;
+    state?: string;
   }): Promise<AuthTokenDetails> {
-    const zernioAccountId = params.code;
-
-    const stateData = await ioRedis.get(`zernio:${params.codeVerifier}`);
-    if (!stateData) {
-      throw new Error('Session expired. Please try connecting again.');
+    const key = `zernio:${params.codeVerifier}`;
+    const raw = await ioRedis.get(key);
+    if (!raw || (await ioRedis.del(key)) !== 1)
+      throw new NotEnoughScopes(
+        'This reconnection expired or was already used. Start again.'
+      );
+    const saved = JSON.parse(raw);
+    const target = saved.target as ClientInformation['zernioReconnect'];
+    if (
+      !target ||
+      target.provider !== this.identifier ||
+      target.accountId !== params.code ||
+      params.state !== saved.state
+    ) {
+      throw new NotEnoughScopes(
+        'Reconnect the original Zernio account. No channel was changed.'
+      );
     }
-
-    const { zernioApiKey } = JSON.parse(stateData);
-    const zernio = new Zernio({ apiKey: zernioApiKey });
-
-    const { data } = await zernio.accounts.listAccounts();
-    const account = (data?.accounts || []).find(
-      (a: any) => a._id === zernioAccountId
-    );
-
-    // Zernio SDK doesn't provide profile pictures for accounts.
-    // Use the platform icon as fallback.
-    const picture =
-      this.platform === 'youtube'
-        ? '/icons/platforms/youtube.svg'
-        : `/icons/platforms/${this.platform}.png`;
-
+    const apiKey = new EncryptionService().decrypt(saved.encryptedApiKey);
+    const zernio = new Zernio({ apiKey });
+    const { data, error } = await zernio.accounts.listAccounts({
+      query: { profileId: target.remoteProfileId },
+    });
+    const account =
+      !error &&
+      data?.accounts?.find(
+        (a: { _id?: string; platform?: string }) =>
+          a._id === target.accountId && a.platform === this.platform
+      );
+    const remoteProfile = account?.profileId;
+    const profileId =
+      typeof remoteProfile === 'string' ? remoteProfile : remoteProfile?._id;
+    if (
+      !account ||
+      profileId !== target.remoteProfileId ||
+      account.isActive !== true
+    )
+      throw new NotEnoughScopes(
+        'The original Zernio account is still disconnected. No channel was changed.'
+      );
+    const health = await zernio.accounts.getAccountHealth({
+      path: { accountId: target.accountId },
+    });
+    if (
+      health.error ||
+      health.data?.accountId !== target.accountId ||
+      health.data?.platform !== this.platform ||
+      health.data?.status === 'error' ||
+      health.data?.tokenStatus?.valid !== true ||
+      health.data?.permissions?.canPost !== true
+    ) {
+      throw new NotEnoughScopes(
+        'Zernio has not confirmed that this account can publish. No channel was changed.'
+      );
+    }
     return {
-      id: zernioAccountId,
-      name:
-        account?.displayName ||
-        account?.username ||
-        `${this.platformName} Account`,
-      accessToken: zernioApiKey,
+      id: target.internalId,
+      name: account.displayName || account.username || this.platformName,
+      accessToken: apiKey,
       refreshToken: '',
       expiresIn: 999999999,
-      picture,
-      username:
-        account?.username || account?.displayName || `${this.platform}_user`,
+      picture:
+        this.platform === 'youtube'
+          ? '/icons/platforms/youtube.svg'
+          : `/icons/platforms/${this.platform}.png`,
+      username: account.username || '',
     };
   }
 
