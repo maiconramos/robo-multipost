@@ -29,6 +29,7 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { usePreventWindowUnload } from '@gitroom/react/helpers/use.prevent.window.unload';
 import { Button } from '@gitroom/react/form/button';
 import { useCurrentProfile } from '@gitroom/frontend/hooks/use-current-profile.hook';
+import { useProfilePermissions } from '@gitroom/frontend/hooks/use-profile-permissions';
 import { useSharedFlowData } from './hooks/use-shared-flows';
 import { SharedFlowCanvas } from './shared-flow-canvas.component';
 import {
@@ -113,6 +114,7 @@ function SharedFlowCreatorForm({ id }: { id?: string }) {
   const params = useSearchParams();
   const fetchApi = useFetch();
   const toaster = useToaster();
+  const { isViewer } = useProfilePermissions();
   const availableResult =
     useSharedFlowData<AutomationChannelView[]>('/flows-v2/channels');
   const {
@@ -217,7 +219,9 @@ function SharedFlowCreatorForm({ id }: { id?: string }) {
         },
       ]);
   }, [available, initialChannel, initialTrigger, id, dirty]);
-  const disabled = busy || recordStatus === 'ARCHIVED';
+  // Visualizador: o desenho também fica travado (sem arrastar, ligar ou apagar
+  // blocos), não só os campos e o "Salvar" que o AutomationWorkspace esconde.
+  const disabled = busy || recordStatus === 'ARCHIVED' || isViewer;
   const { values, compatible } = simpleValues(definition);
   const navigation = useWorkspaceMode(
     'quick',

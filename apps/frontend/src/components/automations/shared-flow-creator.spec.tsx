@@ -22,6 +22,8 @@ const state = vi.hoisted(() => ({
   ],
   readiness: { ready: true },
   posts: { posts: [{ id: '123_456', caption: 'Post fixture' }] },
+  viewer: false,
+  canvasProps: null as any,
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: state.replace }),
@@ -40,8 +42,19 @@ vi.mock('@gitroom/react/toaster/toaster', () => ({
 vi.mock('@gitroom/frontend/hooks/use-current-profile.hook', () => ({
   useCurrentProfile: () => ({ profile: { id: 'profile' } }),
 }));
+vi.mock('@gitroom/frontend/hooks/use-profile-permissions', () => ({
+  useProfilePermissions: () => ({
+    role: state.viewer ? 'VIEWER' : 'EDITOR',
+    canWrite: !state.viewer,
+    canManageProfile: false,
+    isViewer: state.viewer,
+  }),
+}));
 vi.mock('./shared-flow-canvas.component', () => ({
-  SharedFlowCanvas: () => <div>canvas</div>,
+  SharedFlowCanvas: (props: any) => {
+    state.canvasProps = props;
+    return <div>canvas</div>;
+  },
 }));
 vi.mock('./hooks/use-shared-flows', () => ({
   useSharedFlowData: (path: string) => ({
@@ -62,6 +75,8 @@ vi.mock('./hooks/use-shared-flows', () => ({
 beforeEach(() => {
   state.flow = null;
   state.query = '';
+  state.viewer = false;
+  state.canvasProps = null;
   state.channels = [
     { id: 'fb', name: 'Page one', providerIdentifier: 'facebook' },
     { id: 'fb2', name: 'Page two', providerIdentifier: 'facebook' },
@@ -937,4 +952,33 @@ it('resume Messenger como palavra chave pendente e omite etapas incompatíveis',
   expect(
     screen.queryByRole('region', { name: 'automation_stage_followers_title' })
   ).toBeNull();
+});
+describe('criador compartilhado - Visualizador', () => {
+  const activeFlow = () => ({
+    id: 'flow',
+    name: 'Ativa',
+    status: 'ACTIVE',
+    revision: 4,
+    definition: simpleDefinition({ message: 'Oi' }),
+    channels: [] as unknown[],
+  });
+  it('trava o desenho do construtor visual (sem arrastar, ligar ou apagar blocos)', async () => {
+    state.viewer = true;
+    state.flow = activeFlow();
+    render(<SharedFlowCreator id="flow" />);
+    fireEvent.click(
+      screen.getByRole('tab', { name: 'automation_workspace_flow' })
+    );
+    await screen.findByText('canvas');
+    expect(state.canvasProps.disabled).toBe(true);
+  });
+  it('Editor continua com o desenho liberado', async () => {
+    state.flow = activeFlow();
+    render(<SharedFlowCreator id="flow" />);
+    fireEvent.click(
+      screen.getByRole('tab', { name: 'automation_workspace_flow' })
+    );
+    await screen.findByText('canvas');
+    expect(state.canvasProps.disabled).toBe(false);
+  });
 });

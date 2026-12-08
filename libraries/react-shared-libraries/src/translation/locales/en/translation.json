@@ -3031,5 +3031,6 @@
   "profiles_create_new": "Create new profile",
   "repost_view_only": "View-only access: you can see this rule but not change it.",
   "profiles_channel_count_one": "1 channel",
-  "profiles_member_count_one": "1 member"
+  "profiles_member_count_one": "1 member",
+  "flow_remove_connection": "Remove connection"
 }

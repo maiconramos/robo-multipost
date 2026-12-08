@@ -13,6 +13,8 @@ export default defineConfig({
       'apps/frontend/src/components/settings/messaging-*.spec.tsx',
       'apps/frontend/src/components/settings/messenger-*.spec.tsx',
       'apps/frontend/src/components/automations/shared-*.spec.{ts,tsx}',
+      'apps/frontend/src/components/automations/repost/*.spec.{ts,tsx}',
+      'apps/frontend/src/components/automations/nodes/*.spec.{ts,tsx}',
     ],
     maxWorkers: 1,
     minWorkers: 1,

@@ -446,7 +446,8 @@ export const RepostRuleForm: FC<Props> = ({
           </label>
 
           <div className="flex items-center justify-end gap-[8px] pt-[4px]">
-            {onCancel && (
+            {/* No fieldset travado o Cancelar não responderia; o Visualizador sai pela seta de voltar */}
+            {onCancel && !isViewer && (
               <button
                 onClick={onCancel}
                 className="rounded-[6px] border border-fifth bg-btnSimple px-[18px] py-[8px] text-[13px] text-textColor hover:opacity-80"

@@ -14,6 +14,15 @@ const state = vi.hoisted(() => ({
   mutate: vi.fn(),
   canvas: null as any,
   position: vi.fn((p: any) => ({ x: p.x / 2, y: p.y / 2 })),
+  viewer: false,
+}));
+vi.mock('@gitroom/frontend/hooks/use-profile-permissions', () => ({
+  useProfilePermissions: () => ({
+    role: state.viewer ? 'VIEWER' : 'EDITOR',
+    canWrite: !state.viewer,
+    canManageProfile: false,
+    isViewer: state.viewer,
+  }),
 }));
 vi.mock('./hooks/use-flows', () => ({
   useFlow: () => ({ data: state.flow, mutate: state.mutate }),
@@ -89,6 +98,7 @@ const fixture = () => ({
   edges: [{ id: 'e', sourceNodeId: 't', targetNodeId: 'd' }],
 });
 beforeEach(() => {
+  state.viewer = false;
   state.flow = fixture();
   state.fetch.mockReset();
   state.mutate.mockReset();
@@ -208,4 +218,31 @@ it('drop consulta a viewport e nao offsets fixos com inspetor aberto', () => {
     })
   );
   expect(state.position).toHaveBeenCalledWith({ x: 800, y: 400 });
+});
+describe('construtor legado - Visualizador', () => {
+  it('trava arrastar, ligar, apagar com Delete e a paleta de etapas', () => {
+    state.viewer = true;
+    render(<FlowEditorComponent id="flow" />);
+    expect(state.canvas.nodesDraggable).toBe(false);
+    expect(state.canvas.nodesConnectable).toBe(false);
+    expect(state.canvas.deleteKeyCode).toBeNull();
+    // o botao de remover da conexao respeita edge.deletable
+    expect(state.canvas.edges.length).toBeGreaterThan(0);
+    state.canvas.edges.forEach((e: any) => expect(e.deletable).toBe(false));
+    const palette = screen
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('draggable') !== null);
+    expect(palette.length).toBeGreaterThan(0);
+    palette.forEach((b) => {
+      expect((b as HTMLButtonElement).disabled).toBe(true);
+      expect(b.getAttribute('draggable')).toBe('false');
+    });
+  });
+  it('Editor continua podendo arrastar, ligar e apagar blocos', () => {
+    render(<FlowEditorComponent id="flow" />);
+    expect(state.canvas.nodesDraggable).toBe(true);
+    expect(state.canvas.nodesConnectable).toBe(true);
+    expect(state.canvas.deleteKeyCode).toEqual(['Backspace', 'Delete']);
+    state.canvas.edges.forEach((e: any) => expect(e.deletable).not.toBe(false));
+  });
 });

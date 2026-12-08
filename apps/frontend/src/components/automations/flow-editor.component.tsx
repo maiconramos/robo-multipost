@@ -43,6 +43,7 @@ import { usePreventWindowUnload } from '@gitroom/react/helpers/use.prevent.windo
 import { setEditorStatus, type EditorRecord } from './shared-editor-actions';
 import type { EditorPendingAction } from './shared-editor-footer.component';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
+import { useProfilePermissions } from '@gitroom/frontend/hooks/use-profile-permissions';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 
 const nodeTypes = {
@@ -130,6 +131,7 @@ const FlowEditorInner: FC<FlowEditorProps> = ({ id, workspace }) => {
   const fetchApi = useFetch();
   const toaster = useToaster();
   const { data: flow, isLoading, mutate } = useFlow(id);
+  const { isViewer } = useProfilePermissions();
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const [saving, setSaving] = useState(false);
   const [flowName, setFlowName] = useState(flow?.name || '');
@@ -287,6 +289,7 @@ const FlowEditorInner: FC<FlowEditorProps> = ({ id, workspace }) => {
   const onDrop = useCallback(
     (event: DragEvent) => {
       event.preventDefault();
+      if (isViewer) return;
       const type = event.dataTransfer.getData('application/reactflow');
       if (!type) return;
 
@@ -339,7 +342,7 @@ const FlowEditorInner: FC<FlowEditorProps> = ({ id, workspace }) => {
         return [...nds, newNode];
       });
     },
-    [setNodes, setEdges]
+    [setNodes, setEdges, isViewer]
   );
 
   const onDragStart = useCallback((event: DragEvent, nodeType: string) => {
@@ -564,6 +567,10 @@ const FlowEditorInner: FC<FlowEditorProps> = ({ id, workspace }) => {
         {t('flow_not_found', 'Flow not found')}
       </div>
     );
+  // Visualizador: palette, painel do bloco e desenho travados (sem arrastar,
+  // ligar ou apagar com Delete), além do "Salvar" que o AutomationWorkspace esconde.
+  const locked =
+    saving || !!workspace?.switching || flow.status === 'ARCHIVED' || isViewer;
 
   return (
     <AutomationWorkspace
@@ -605,9 +612,7 @@ const FlowEditorInner: FC<FlowEditorProps> = ({ id, workspace }) => {
       <div className="flex flex-col flex-1 min-h-[500px] lg:min-h-0">
         {/* Node palette */}
         <fieldset
-          disabled={
-            saving || workspace?.switching || flow.status === 'ARCHIVED'
-          }
+          disabled={locked}
           className="flex items-center gap-[8px] border-b border-fifth bg-newBgColorInner px-[16px] py-[8px] overflow-x-auto"
         >
           <span className="text-xs text-newTextColor/60 shrink-0">
@@ -616,21 +621,12 @@ const FlowEditorInner: FC<FlowEditorProps> = ({ id, workspace }) => {
           {NODE_TOOLBAR_CONFIG.map((item) => (
             <button
               type="button"
-              disabled={
-                saving || workspace?.switching || flow.status === 'ARCHIVED'
-              }
+              disabled={locked}
               key={item.type}
-              draggable={
-                !saving && !workspace?.switching && flow.status !== 'ARCHIVED'
-              }
+              draggable={!locked}
               onDragStart={(e) => onDragStart(e, item.type)}
               onClick={() => {
-                if (
-                  !saving &&
-                  !workspace?.switching &&
-                  flow.status !== 'ARCHIVED'
-                )
-                  handleAddNode(item.type);
+                if (!locked) handleAddNode(item.type);
               }}
               className="cursor-grab flex items-center gap-[8px] rounded-[6px] px-[10px] py-[6px] text-textColor bg-btnSimple border border-fifth hover:bg-boxHover min-w-fit"
               style={{ borderLeftWidth: 3, borderLeftColor: item.color }}
@@ -656,9 +652,7 @@ const FlowEditorInner: FC<FlowEditorProps> = ({ id, workspace }) => {
               onUpdate={handleNodeUpdate}
               onClose={onPaneClick}
               onDirtyChange={setPanelDirty}
-              disabled={
-                saving || workspace?.switching || flow.status === 'ARCHIVED'
-              }
+              disabled={locked}
             />
           )}
           {/* Canvas */}
@@ -666,7 +660,9 @@ const FlowEditorInner: FC<FlowEditorProps> = ({ id, workspace }) => {
             <ReactFlow
               colorMode={colorMode}
               nodes={nodes}
-              edges={edges}
+              edges={
+                locked ? edges.map((e) => ({ ...e, deletable: false })) : edges
+              }
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
@@ -677,13 +673,9 @@ const FlowEditorInner: FC<FlowEditorProps> = ({ id, workspace }) => {
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
               defaultEdgeOptions={defaultEdgeOptions}
-              deleteKeyCode={['Backspace', 'Delete']}
-              nodesDraggable={
-                !saving && !workspace?.switching && flow.status !== 'ARCHIVED'
-              }
-              nodesConnectable={
-                !saving && !workspace?.switching && flow.status !== 'ARCHIVED'
-              }
+              deleteKeyCode={locked ? null : ['Backspace', 'Delete']}
+              nodesDraggable={!locked}
+              nodesConnectable={!locked}
               elementsSelectable={!saving}
               fitView
               style={{ background: 'var(--new-bgColor)' }}
