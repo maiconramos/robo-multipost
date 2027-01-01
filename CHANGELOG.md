@@ -7,6 +7,10 @@ Fork do [Postiz](https://github.com/gitroomhq/postiz-app) (AGPL-3.0).
 
 ## [Unreleased]
 
+### Segurança
+
+- Atualiza o Next.js para 16.5.3, que inclui as correções de segurança de dezembro de 2026.
+
 ### Corrigido — intervalo de métricas do Instagram
 
 - Consultas de 7 e 30 dias usam o mesmo instante de referência, sem acrescentar horas futuras ao período. Falhas da Meta passam a gerar diagnóstico com códigos seguros, sem quebrar na leitura de dados ausentes nem armazenar falhas como respostas vazias bem-sucedidas.
