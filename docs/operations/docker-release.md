@@ -283,6 +283,17 @@ docker compose pull postiz
 docker compose up -d postiz
 ```
 
+### Conferir a versão em execução
+
+No Calendário, confira a versão do build no rodapé da lista de canais.
+Uma imagem promovida pode exibir a versão RC, pois a promoção reutiliza o build.
+Para conferir as versões das dependências no contêiner em execução:
+
+```bash
+docker compose exec -T postiz node -p "require('next/package.json').version"
+docker compose exec -T postiz node -p "require('sharp').versions.sharp"
+```
+
 ### Ver logs
 
 ```bash
